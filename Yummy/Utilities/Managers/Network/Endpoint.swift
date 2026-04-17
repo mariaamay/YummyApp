@@ -2,6 +2,7 @@ import Foundation
 
 enum Endpoint {
     case getBurgers(url: String = Constants.burgersPath)
+    case getCategory(MenuCategory)
 
     var request: URLRequest? {
         guard let url = url else { return nil }
@@ -25,6 +26,8 @@ enum Endpoint {
         switch self {
         case let .getBurgers(url):
             return url
+        case let .getCategory(category):
+            return category.path
         }
     }
 
@@ -32,12 +35,16 @@ enum Endpoint {
         switch self {
         case .getBurgers:
             return []
+        case .getCategory:
+            return []
         }
     }
 
     private var httpMethod: String {
         switch self {
         case .getBurgers:
+            return HTTP.Method.get.rawValue
+        case .getCategory:
             return HTTP.Method.get.rawValue
         }
     }

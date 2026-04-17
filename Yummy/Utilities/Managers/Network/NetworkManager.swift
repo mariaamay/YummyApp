@@ -8,19 +8,12 @@ struct NetworkManager: NetworkManagerProtocol {
         self.service = service
     }
 
-    func getBurgers(completion: @escaping ([FoodItem]) -> Void) {
-        guard let request = Endpoint.getBurgers().request else {
-            completion([])
-            return
+    func fetchItems(for category: MenuCategory) async throws -> [FoodItem] {
+        guard let request = Endpoint.getCategory(category).request else {
+            throw APIError.invalidResponse("Invalid request for \(category.rawValue.capitalized).")
         }
 
-        service.makeRequest(with: request, respModel: [FoodItem].self) { items, error in
-            if let error {
-                completion([])
-                return
-            }
-
-            completion(items ?? [])
-        }
+        let items: [FoodItem] = try await service.makeRequest(with: request, respModel: [FoodItem].self)
+        return items
     }
 }

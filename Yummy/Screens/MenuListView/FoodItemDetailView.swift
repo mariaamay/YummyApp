@@ -9,9 +9,11 @@ struct FoodItemDetailView: View {
     
     var body: some View {
         VStack {
-//            FoodItemRemoteImage(urlString: foodItem.imageURL)
-//                .aspectRatio(contentMode: .fit)
-//                .frame(width: 300, height: 225)
+            FoodItemRemoteImage(urlString: foodItem.img)
+                .aspectRatio(contentMode: .fill)
+                .frame(width: 235, height: 225)
+                .cornerRadius(8)
+                .padding()
             VStack {
                 Text(foodItem.name)
                     .font(.title2)

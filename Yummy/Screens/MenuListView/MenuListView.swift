@@ -13,24 +13,40 @@ struct MenuListView: View {
     var body: some View {
         ZStack {
             NavigationStack {
-                List(viewModel.foodItems) { item in
-                    FoodItemListCell(foodItem: item)
-//                        .listRowSeparator(.hidden)
-//                        .listRowSeparatorTint(.brandPrimary)
-                        .onTapGesture {
-                            viewModel.isShowingDetail = true
-                            viewModel.selectedFoodItem = item
+                VStack {
+                    categorySelector
+
+                    List {
+                        ForEach(Array(viewModel.foodItems.enumerated()), id: \.element.id) { index, item in
+                            FoodItemListCell(foodItem: item)
+                                .onTapGesture {
+                                    viewModel.isShowingDetail = true
+                                    viewModel.selectedFoodItem = item
+                                }
+                                .onAppear {
+                                    if index == viewModel.foodItems.count - 1 {
+                                        viewModel.loadMore()
+                                    }
+                                }
                         }
+
+                        if viewModel.hasMore {
+                            HStack {
+                                Spacer()
+                                ProgressView()
+                                Spacer()
+                            }
+                            .listRowBackground(Color.clear)
+                        }
+                    }
+                    .listStyle(.plain)
                 }
                 .navigationTitle(" 🍕 Menu")
-                .listStyle(PlainListStyle())
                 .disabled(viewModel.isShowingDetail)
+                .searchable(text: $viewModel.searchText, prompt: "Search by name, description, country")
             }
-//            .onAppear {
-//                viewModel.getFoodItems()
-//            }
             .task {
-                viewModel.fetchFoodItems()
+                await viewModel.fetchFoodItems()
             }
             .blur(radius: viewModel.isShowingDetail ? 20 : 0)
             
@@ -49,6 +65,36 @@ struct MenuListView: View {
             Alert(title: alertItem.title,
                   message: alertItem.message,
                   dismissButton: alertItem.dismissButton)
+        }
+    }
+
+    private var categorySelector: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ForEach(MenuCategory.allCases) { category in
+                    Button {
+                        toggleCategory(category)
+                    } label: {
+                        Text(category.title)
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .foregroundColor(viewModel.selectedCategories.contains(category) ? .white : .primary)
+                            .background(viewModel.selectedCategories.contains(category) ? Color.brandPrimary : Color.secondary.opacity(0.2))
+                            .clipShape(Capsule())
+                    }
+                }
+            }
+            .padding()
+        }
+    }
+
+    private func toggleCategory(_ category: MenuCategory) {
+        if viewModel.selectedCategories.contains(category) {
+            guard viewModel.selectedCategories.count > 1 else { return }
+            viewModel.selectedCategories.remove(category)
+        } else {
+            viewModel.selectedCategories.insert(category)
         }
     }
 }

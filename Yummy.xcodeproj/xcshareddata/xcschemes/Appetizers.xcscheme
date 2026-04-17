@@ -18,7 +18,7 @@
                BlueprintIdentifier = "0ACB2B172D4648090019452C"
                BuildableName = "Yummy.app"
                BlueprintName = "Yummy"
-               ReferencedContainer = "container:YummY.xcodeproj">
+               ReferencedContainer = "container:Yummy.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -47,7 +47,7 @@
             BlueprintIdentifier = "0ACB2B172D4648090019452C"
             BuildableName = "Yummy.app"
             BlueprintName = "Yummy"
-            ReferencedContainer = "container:YummY.xcodeproj">
+            ReferencedContainer = "container:Yummy.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
@@ -64,7 +64,7 @@
             BlueprintIdentifier = "0ACB2B172D4648090019452C"
             BuildableName = "Yummy.app"
             BlueprintName = "Yummy"
-            ReferencedContainer = "container:YummY.xcodeproj">
+            ReferencedContainer = "container:Yummy.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>

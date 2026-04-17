@@ -1,4 +1,3 @@
 protocol NetworkManagerProtocol {
-
-    func getBurgers(completion: @escaping ([FoodItem]) -> Void)
+    func fetchItems(for category: MenuCategory) async throws -> [FoodItem]
 }

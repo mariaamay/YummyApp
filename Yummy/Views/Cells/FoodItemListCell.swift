@@ -6,23 +6,10 @@ struct FoodItemListCell: View {
     
     var body: some View {
         HStack {
-//            AppetizerRemoteImage(urlString: appetizer.imageURL)
-//                .aspectRatio(contentMode: .fit)
-//                .frame(width: 120, height: 90)
-//                .cornerRadius(8)
-            AsyncImage(url: URL(string: foodItem.img)) { image in
-                image
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: 120, height: 90)
-                    .cornerRadius(8)
-            } placeholder: {
-                Image("food-placeholder")
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: 120, height: 90)
-                    .cornerRadius(8)
-            }
+            FoodItemRemoteImage(urlString: foodItem.img)
+                .aspectRatio(contentMode: .fill)
+                .frame(width: 120, height: 90)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             
             VStack(alignment: .leading, spacing: 5) {
                 Text(foodItem.name)
