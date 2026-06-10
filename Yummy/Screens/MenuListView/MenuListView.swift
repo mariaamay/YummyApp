@@ -4,6 +4,7 @@ struct MenuListView: View {
 
     let networkManager: NetworkManagerProtocol
     @StateObject private var viewModel: MenuListViewModel
+    @EnvironmentObject private var favoritesManager: FavoritesManager
 
     init(networkManager: NetworkManagerProtocol) {
         self.networkManager = networkManager
@@ -28,6 +29,17 @@ struct MenuListView: View {
                                         viewModel.loadMore()
                                     }
                                 }
+                                .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                                    Button {
+                                        favoritesManager.toggle(item)
+                                    } label: {
+                                        Label(
+                                            favoritesManager.isFavorite(item) ? "Unfavorite" : "Favorite",
+                                            systemImage: favoritesManager.isFavorite(item) ? "heart.slash.fill" : "heart.fill"
+                                        )
+                                    }
+                                    .tint(.brandPrimary)
+                                }
                         }
 
                         if viewModel.hasMore {
@@ -41,7 +53,7 @@ struct MenuListView: View {
                     }
                     .listStyle(.plain)
                 }
-                .navigationTitle(" 🍕 Menu")
+                .navigationTitle("Menu")
                 .disabled(viewModel.isShowingDetail)
                 .searchable(text: $viewModel.searchText, prompt: "Search by name, description, country")
             }

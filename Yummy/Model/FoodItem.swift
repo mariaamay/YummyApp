@@ -8,8 +8,11 @@ struct FoodItem: Codable, Identifiable, Hashable {
     let img: String
     let rate: Int
     let country: String
+    /// Категория, из которой пришло блюдо. В ответах API отсутствует —
+    /// проставляется `NetworkManager` после загрузки и сохраняется в favorites/history.
+    var category: MenuCategory?
 
-    init(id: String, name: String, dsc: String, price: Double, img: String, rate: Int, country: String) {
+    init(id: String, name: String, dsc: String, price: Double, img: String, rate: Int, country: String, category: MenuCategory? = nil) {
         self.id = id
         self.name = name
         self.dsc = dsc
@@ -17,6 +20,7 @@ struct FoodItem: Codable, Identifiable, Hashable {
         self.img = img
         self.rate = rate
         self.country = country
+        self.category = category
     }
 
     init(from decoder: Decoder) throws {
@@ -47,10 +51,12 @@ struct FoodItem: Codable, Identifiable, Hashable {
             rate = 0
         }
         country = try c.decode(String.self, forKey: .country)
+        // category в ответах API отсутствует; есть только в наших сохранённых данных.
+        category = try? c.decode(MenuCategory.self, forKey: .category)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, dsc, price, img, rate, country
+        case id, name, dsc, price, img, rate, country, category
     }
 }
 

@@ -3,7 +3,8 @@ import SwiftUI
 struct FoodItemDetailView: View {
     
     @EnvironmentObject var order: Order
-    
+    @EnvironmentObject var favoritesManager: FavoritesManager
+
     let foodItem: FoodItem
     @Binding var isShowingDetail: Bool
     
@@ -18,30 +19,47 @@ struct FoodItemDetailView: View {
                 Text(foodItem.name)
                     .font(.title2)
                     .fontWeight(.semibold)
-                
+                    .padding(.top)
+
                 Text(foodItem.dsc)
                     .font(.body)
                     .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding()
-                
+
                 HStack(spacing: 40) {
                     NutritionInfo(title: "Rate", value: "\(foodItem.rate) g")
                     NutritionInfo(title: "Country", value: "\(foodItem.country) g")
                 }
             }
-            
-            Spacer()
-            
-            Button {
-                order.add(foodItem)
-                isShowingDetail = false
-            } label: {
-                Text("$\(foodItem.price, specifier: "%.2f") - Add To Order")
+
+            HStack(spacing: 12) {
+                Button {
+                    favoritesManager.toggle(foodItem)
+                } label: {
+                    Image(systemName: favoritesManager.isFavorite(foodItem) ? "heart.fill" : "heart")
+                        .font(.title2)
+                        .foregroundColor(.red)
+                        .frame(maxHeight: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .tint(.red.opacity(0.3))
+                .controlSize(.large)
+
+                Button {
+                    order.add(foodItem)
+                    isShowingDetail = false
+                } label: {
+                    Text("$\(foodItem.price, specifier: "%.2f") - Add To Order")
+                        .frame(maxHeight: .infinity)
+                }
+                .modifier(StandardButtonStyle())
             }
-            .modifier(StandardButtonStyle())
+            .fixedSize(horizontal: false, vertical: true)
             .padding(30)
         }
-        .frame(width: 300, height: 525)
+        .frame(width: 300)
+        .frame(minHeight: 525)
         .background(Color(.systemBackground))
         .cornerRadius(12)
         .shadow(radius: 40)

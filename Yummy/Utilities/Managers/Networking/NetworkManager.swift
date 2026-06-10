@@ -14,6 +14,11 @@ struct NetworkManager: NetworkManagerProtocol {
         }
 
         let items: [FoodItem] = try await service.makeRequest(with: request, respModel: [FoodItem].self)
-        return items
+        // Помечаем блюда категорией, из которой они пришли (в JSON её нет).
+        return items.map { item in
+            var tagged = item
+            tagged.category = category
+            return tagged
+        }
     }
 }

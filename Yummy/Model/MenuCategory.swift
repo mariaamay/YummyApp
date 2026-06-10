@@ -1,6 +1,6 @@
 import Foundation
 
-enum MenuCategory: String, CaseIterable, Identifiable, Hashable {
+enum MenuCategory: String, CaseIterable, Identifiable, Hashable, Codable {
     case bbqs
     case bestFoods = "Best Foods"
     case breads

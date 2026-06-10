@@ -3,7 +3,9 @@ import SwiftUI
 struct AccountView: View {
     
     @StateObject var viewModel = AccountViewModel()
-    
+    @EnvironmentObject private var orderHistory: OrderHistoryManager
+    @EnvironmentObject private var favoritesManager: FavoritesManager
+
     @FocusState private var focusedTextField: FormTextField?
     
     enum FormTextField {
@@ -13,6 +15,17 @@ struct AccountView: View {
     var body: some View {
             NavigationStack {
                 Form {
+                    Section {
+                        OrderStatsCard(
+                            stats: OrderStats.make(
+                                orders: orderHistory.orders,
+                                favorites: favoritesManager.favorites
+                            )
+                        )
+                    }
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+
                     Section(header: Text("Personal Info")) {
                         TextField("First Name", text: $viewModel.user.firstName)
                             .focused($focusedTextField, equals: .firstName)
@@ -51,7 +64,7 @@ struct AccountView: View {
                     .toggleStyle(SwitchToggleStyle(tint: Color.brandPrimary))
                     
                 }
-                .navigationTitle(" ☺️ Account")
+                .navigationTitle("Account")
                 .toolbar {
                     ToolbarItemGroup(placement: .keyboard) {
                         Button("Dismiss") { focusedTextField = nil }
@@ -70,4 +83,6 @@ struct AccountView: View {
 
 #Preview {
     AccountView()
+        .environmentObject(OrderHistoryManager())
+        .environmentObject(FavoritesManager())
 }

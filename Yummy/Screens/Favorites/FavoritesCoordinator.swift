@@ -1,0 +1,51 @@
+import UIKit
+
+protocol Coordinator: AnyObject {
+    var navigationController: UINavigationController { get }
+    func start()
+}
+
+/// Координатор фичи «Избранное». Владеет навигацией, создаёт VC + VM
+/// и инжектит зависимости (общие сторы).
+final class FavoritesCoordinator: Coordinator, FavoritesNavigating {
+
+    let navigationController: UINavigationController
+
+    private let favoritesManager: FavoritesManager
+    private let orderHistory: OrderHistoryManager
+    private let order: Order
+    private let networkManager: NetworkManagerProtocol
+
+    init(navigationController: UINavigationController = UINavigationController(),
+         favoritesManager: FavoritesManager,
+         orderHistory: OrderHistoryManager,
+         order: Order,
+         networkManager: NetworkManagerProtocol) {
+        self.navigationController = navigationController
+        self.favoritesManager = favoritesManager
+        self.orderHistory = orderHistory
+        self.order = order
+        self.networkManager = networkManager
+    }
+
+    func start() {
+        let viewModel = FavoritesViewModel(
+            favoritesManager: favoritesManager,
+            order: order,
+            orderHistory: orderHistory,
+            networkManager: networkManager,
+            coordinator: self
+        )
+        let root = FavoritesViewController(viewModel: viewModel)
+        navigationController.navigationBar.prefersLargeTitles = true
+        navigationController.setViewControllers([root], animated: false)
+    }
+
+    // MARK: - FavoritesNavigating
+
+    func showReorder() {
+        let viewModel = ReorderViewModel(orderHistory: orderHistory, order: order)
+        let reorderVC = ReorderViewController(viewModel: viewModel)
+        navigationController.pushViewController(reorderVC, animated: true)
+    }
+}

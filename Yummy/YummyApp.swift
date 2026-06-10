@@ -4,6 +4,8 @@ import SwiftUI
 struct YummyApp: App {
 
     private let order = Order()
+    private let favoritesManager = FavoritesManager()
+    private let orderHistory = OrderHistoryManager()
     private let networkManager: NetworkManagerProtocol = NetworkManager(
         service: APIService(urlSession: .shared)
     )
@@ -12,6 +14,8 @@ struct YummyApp: App {
         WindowGroup {
             YummyTabView()
                 .environmentObject(order)
+                .environmentObject(favoritesManager)
+                .environmentObject(orderHistory)
                 .environment(\.networkManager, networkManager)
         }
     }
