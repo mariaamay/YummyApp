@@ -2,7 +2,26 @@ import Foundation
 import Combine
 
 protocol FavoritesNavigating: AnyObject {
-    func showReorder()
+    func showProfile()
+}
+
+/// Причина рекомендации — текст для плашки + тип (под него подбирается цвет в ячейке).
+enum RecommendationReason {
+    case becauseYouLove(category: String)
+    case popular
+    case breakfast
+    case lunch
+    case dinner
+
+    var text: String {
+        switch self {
+        case .becauseYouLove(let category): return String(localized: "Because you love")
+        case .popular: return String(localized: "Popular")
+        case .breakfast: return String(localized: "Perfect for breakfast")
+        case .lunch: return String(localized: "Perfect for lunch")
+        case .dinner: return String(localized: "Perfect for dinner")
+        }
+    }
 }
 
 final class FavoritesViewModel {
@@ -22,7 +41,7 @@ final class FavoritesViewModel {
     /// Топ-rated блюда из любимой категории (без уже виденных).
     private(set) var recommendations: [FoodItem] = []
 
-    let title = "Favorites"
+    let title = String(localized: "Favorites")
 
     init(favoritesManager: FavoritesManager,
          order: Order,
@@ -39,13 +58,23 @@ final class FavoritesViewModel {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.onChange?() }
             .store(in: &cancellables)
+
+        orderHistory.$orders
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.onChange?() }
+            .store(in: &cancellables)
     }
 
     // MARK: - Data
 
     var items: [FoodItem] { favoritesManager.favorites }
 
-    var isEmpty: Bool { favoritesManager.favorites.isEmpty }
+    /// Прошлые заказы (новые сверху) — показываем на экране Favorites с их составом.
+    var pastOrders: [PastOrder] { orderHistory.orders }
+
+    var isEmpty: Bool {
+        favoritesManager.favorites.isEmpty && orderHistory.orders.isEmpty
+    }
 
     // MARK: - Actions
 
@@ -56,8 +85,15 @@ final class FavoritesViewModel {
         return item.name
     }
 
-    func showReorder() {
-        coordinator?.showReorder()
+    /// Повторяет прошлый заказ — добавляет все его позиции в корзину. Возвращает их количество.
+    @discardableResult
+    func reorder(_ pastOrder: PastOrder) -> Int {
+        pastOrder.items.forEach { order.add($0) }
+        return pastOrder.items.count
+    }
+
+    func showProfile() {
+        coordinator?.showProfile()
     }
 
     // MARK: - Recommendations
@@ -65,6 +101,31 @@ final class FavoritesViewModel {
     /// Рекомендации без уже залайканных — чтобы карточка не дублировалась между секциями.
     var visibleRecommendations: [FoodItem] {
         recommendations.filter { !favoritesManager.isFavorite($0) }
+    }
+
+    /// Причина рекомендации. Чередуем по индексу, чтобы причины были перемешаны
+    /// (иначе все блюда из любимой категории дали бы только «Because you love»):
+    /// каждое 1-е — Popular, 2-е — Because you love, 3-е — по времени суток.
+    func recommendationReason(for item: FoodItem, at index: Int) -> RecommendationReason {
+        switch index % 3 {
+        case 0:
+            return .popular
+        case 1:
+            if let category = item.category {
+                return .becauseYouLove(category: category.title)
+            }
+            return mealTimeReason()
+        default:
+            return mealTimeReason()
+        }
+    }
+
+    private func mealTimeReason() -> RecommendationReason {
+        switch Calendar.current.component(.hour, from: Date()) {
+        case 5..<11: return .breakfast
+        case 11..<16: return .lunch
+        default: return .dinner
+        }
     }
 
     func isFavorite(_ item: FoodItem) -> Bool {

@@ -21,9 +21,6 @@ struct YummyTabView: View {
             .ignoresSafeArea()
             .tabItem { Label("Favorites", systemImage: "heart") }
 
-            AccountView()
-                .tabItem { Label("Account", systemImage: "person") }
-
             OrderView()
                 .tabItem { Label("Order", systemImage: "bag") }
                 .badge(order.items.count)

@@ -1,4 +1,5 @@
 import UIKit
+import SwiftUI
 
 protocol Coordinator: AnyObject {
     var navigationController: UINavigationController { get }
@@ -43,9 +44,11 @@ final class FavoritesCoordinator: Coordinator, FavoritesNavigating {
 
     // MARK: - FavoritesNavigating
 
-    func showReorder() {
-        let viewModel = ReorderViewModel(orderHistory: orderHistory, order: order)
-        let reorderVC = ReorderViewController(viewModel: viewModel)
-        navigationController.pushViewController(reorderVC, animated: true)
+    func showProfile() {
+        let profile = AccountView()
+            .environmentObject(favoritesManager)
+            .environmentObject(orderHistory)
+        let hosting = UIHostingController(rootView: profile)
+        navigationController.present(hosting, animated: true)
     }
 }

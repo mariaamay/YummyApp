@@ -47,7 +47,7 @@ private struct StatTile: View {
 
     let icon: String
     let value: String
-    let title: String
+    let title: LocalizedStringKey
 
     var body: some View {
         VStack(spacing: 6) {

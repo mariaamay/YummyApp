@@ -21,20 +21,20 @@ enum MenuCategory: String, CaseIterable, Identifiable, Hashable, Codable {
     /// Короткое имя для UI (чипы, заголовки).
     var title: String {
         switch self {
-        case .bbqs: return "BBQs"
-        case .bestFoods: return "Best foods"
-        case .breads: return "Breads"
-        case .burgers: return "Burgers"
-        case .chocolates: return "Chocolates"
-        case .desserts: return "Desserts"
-        case .drinks: return "Drinks"
-        case .friedChicken: return "Fried chicken"
-        case .iceCream: return "Ice cream"
-        case .pizzas: return "Pizzas"
-        case .porks: return "Porks"
-        case .sandwiches: return "Sandwiches"
-        case .sausages: return "Sausages"
-        case .steaks: return "Steaks"
+        case .bbqs: return String(localized: "BBQs")
+        case .bestFoods: return String(localized: "Best foods")
+        case .breads: return String(localized: "Breads")
+        case .burgers: return String(localized: "Burgers")
+        case .chocolates: return String(localized: "Chocolates")
+        case .desserts: return String(localized: "Desserts")
+        case .drinks: return String(localized: "Drinks")
+        case .friedChicken: return String(localized: "Fried chicken")
+        case .iceCream: return String(localized: "Ice cream")
+        case .pizzas: return String(localized: "Pizzas")
+        case .porks: return String(localized: "Porks")
+        case .sandwiches: return String(localized: "Sandwiches")
+        case .sausages: return String(localized: "Sausages")
+        case .steaks: return String(localized: "Steaks")
         }
     }
 

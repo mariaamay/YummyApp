@@ -4,7 +4,7 @@ struct OrderView: View {
 
     @EnvironmentObject var order: Order
     @EnvironmentObject var orderHistory: OrderHistoryManager
-    @State private var showOrderPlacedAlert = false
+    @State private var trackedOrder: TrackedOrder?
 
     var body: some View {
         NavigationStack {
@@ -23,7 +23,7 @@ struct OrderView: View {
                     Button {
                         placeOrder()
                     } label: {
-                        Text("$\(order.totalPrice, specifier: "%.2f") - Place Order")
+                        Text(verbatim: "$\(String(format: "%.2f", order.totalPrice)) - ") + Text("Place Order")
                     }
                     .modifier(StandardButtonStyle())
                     .disabled(order.items.isEmpty)
@@ -36,19 +36,22 @@ struct OrderView: View {
                 }
             }
             .navigationTitle(Text("Order"))
-            .alert("Order Placed", isPresented: $showOrderPlacedAlert) {
-                Button("OK", role: .cancel) { }
-            } message: {
-                Text("Thanks! Your order has been placed. Find it under Reorder anytime.")
+            .sheet(item: $trackedOrder) { tracked in
+                DeliveryTrackingView(order: tracked)
             }
         }
     }
 
     private func placeOrder() {
         guard !order.items.isEmpty else { return }
-        orderHistory.record(items: order.items)
+        let placed = order.items
+        orderHistory.record(items: placed)
         order.items.removeAll()
-        showOrderPlacedAlert = true
+        trackedOrder = TrackedOrder(
+            itemCount: placed.count,
+            total: placed.reduce(0) { $0 + $1.price },
+            originHint: placed.first?.country
+        )
     }
 }
 

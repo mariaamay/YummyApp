@@ -34,7 +34,9 @@ struct MenuListView: View {
                                         favoritesManager.toggle(item)
                                     } label: {
                                         Label(
-                                            favoritesManager.isFavorite(item) ? "Unfavorite" : "Favorite",
+                                            favoritesManager.isFavorite(item)
+                                                ? String(localized: "Remove from favorites")
+                                                : String(localized: "Add to favorites"),
                                             systemImage: favoritesManager.isFavorite(item) ? "heart.slash.fill" : "heart.fill"
                                         )
                                     }

@@ -50,7 +50,7 @@ struct FoodItemDetailView: View {
                     order.add(foodItem)
                     isShowingDetail = false
                 } label: {
-                    Text("$\(foodItem.price, specifier: "%.2f") - Add To Order")
+                    (Text(verbatim: "$\(String(format: "%.2f", foodItem.price)) - ") + Text("Add To Order"))
                         .frame(maxHeight: .infinity)
                 }
                 .modifier(StandardButtonStyle())
@@ -73,8 +73,8 @@ struct FoodItemDetailView: View {
 
 
 struct NutritionInfo: View {
-    
-    var title: String
+
+    var title: LocalizedStringKey
     var value: String
     
     var body: some View {

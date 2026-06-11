@@ -3,7 +3,7 @@ import SwiftUI
 struct EmptyState: View {
     
     let imageName: String
-    let message: String
+    let message: LocalizedStringKey
     
     var body: some View {
         ZStack {
