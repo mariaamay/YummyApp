@@ -15,11 +15,56 @@ enum RecommendationReason {
 
     var text: String {
         switch self {
-        case .becauseYouLove(let category): return String(localized: "Because you love")
+        case .becauseYouLove: return String(localized: "Because you love")
         case .popular: return String(localized: "Popular")
         case .breakfast: return String(localized: "Perfect for breakfast")
         case .lunch: return String(localized: "Perfect for lunch")
         case .dinner: return String(localized: "Perfect for dinner")
+        }
+    }
+
+    /// SF Symbol для иконки на плашке.
+    var iconName: String {
+        switch self {
+        case .becauseYouLove: return "sparkles"
+        case .popular: return "flame.fill"
+        case .breakfast, .lunch, .dinner: return "clock.fill"
+        }
+    }
+}
+
+/// Вкладки сегмент-контрола в шапке экрана.
+enum FavoritesTabFilter: Int, CaseIterable {
+    case forYou, liked, pastOrders, collections
+
+    var title: String {
+        switch self {
+        case .forYou: return String(localized: "For You")
+        case .liked: return String(localized: "Liked")
+        case .pastOrders: return String(localized: "Past Orders")
+        case .collections: return String(localized: "Collections")
+        }
+    }
+
+    var iconName: String {
+        switch self {
+        case .forYou: return "heart.fill"
+        case .liked: return "heart"
+        case .pastOrders: return "clock.arrow.circlepath"
+        case .collections: return "bag"
+        }
+    }
+}
+
+/// Уровень лояльности пользователя.
+enum LoyaltyLevel {
+    case bronze, silver, gold
+
+    var title: String {
+        switch self {
+        case .bronze: return String(localized: "Bronze")
+        case .silver: return String(localized: "Silver")
+        case .gold: return String(localized: "Gold")
         }
     }
 }
@@ -41,7 +86,11 @@ final class FavoritesViewModel {
     /// Топ-rated блюда из любимой категории (без уже виденных).
     private(set) var recommendations: [FoodItem] = []
 
+    /// Выбранная вкладка сегмент-контрола в шапке.
+    var selectedTab: FavoritesTabFilter = .forYou
+
     let title = String(localized: "Favorites")
+    let subtitle = String(localized: "Your personal food space")
 
     init(favoritesManager: FavoritesManager,
          order: Order,
@@ -78,11 +127,24 @@ final class FavoritesViewModel {
 
     // MARK: - Actions
 
-    /// Добавляет блюдо в корзину. Возвращает имя для подтверждающего алерта.
+    /// Добавляет блюдо в корзину. Возвращает, сколько таких блюд уже в заказе
+    /// (для счётчика-оверлея на карточке).
     @discardableResult
-    func addToOrder(_ item: FoodItem) -> String {
+    func addToOrder(_ item: FoodItem) -> Int {
         order.add(item)
-        return item.name
+        return orderCount(item)
+    }
+
+    /// Сколько раз это блюдо уже добавлено в текущий заказ.
+    func orderCount(_ item: FoodItem) -> Int {
+        order.items.filter { $0.id == item.id }.count
+    }
+
+    /// Убирает одну единицу блюда из корзины. Возвращает оставшееся количество.
+    @discardableResult
+    func decrementOrder(_ item: FoodItem) -> Int {
+        order.removeOne(item)
+        return orderCount(item)
     }
 
     /// Повторяет прошлый заказ — добавляет все его позиции в корзину. Возвращает их количество.
@@ -94,6 +156,58 @@ final class FavoritesViewModel {
 
     func showProfile() {
         coordinator?.showProfile()
+    }
+
+    // MARK: - Greeting / Stats
+
+    private var stats: OrderStats {
+        OrderStats.make(orders: orderHistory.orders, favorites: favoritesManager.favorites)
+    }
+
+    /// Имя из сохранённого профиля (если есть).
+    private var userName: String {
+        guard let data = UserDefaults.standard.data(forKey: "user"),
+              let user = try? JSONDecoder().decode(User.self, from: data),
+              !user.firstName.isEmpty else { return "" }
+        return user.firstName
+    }
+
+    /// Приветствие по времени суток: «Good evening, Aigerim! 👋».
+    var greetingTitle: String {
+        let name = userName.isEmpty ? "👋" : "\(userName)! 👋"
+        switch Calendar.current.component(.hour, from: Date()) {
+        case 5..<12:  return String(localized: "Good morning, \(name)")
+        case 12..<17: return String(localized: "Good afternoon, \(name)")
+        default:      return String(localized: "Good evening, \(name)")
+        }
+    }
+
+    /// Подсказка под приветствием: «You usually order dinner at this time…».
+    var greetingSubtitle: String {
+        let meal: String
+        switch Calendar.current.component(.hour, from: Date()) {
+        case 5..<11:  meal = String(localized: "breakfast")
+        case 11..<16: meal = String(localized: "lunch")
+        default:      meal = String(localized: "dinner")
+        }
+        return String(localized: "You usually order \(meal) at this time.")
+            + "\n" + String(localized: "How about something delicious today?")
+    }
+
+    var orderCountText: String { "\(stats.orderCount)" }
+    var totalSpentText: String { String(format: "$%.0f", stats.totalSpent) }
+
+    var loyaltyLevel: LoyaltyLevel {
+        switch stats.orderCount {
+        case 20...: return .gold
+        case 8...:  return .silver
+        default:    return .bronze
+        }
+    }
+
+    /// Очки лояльности для бейджа под аватаром.
+    var loyaltyPoints: Int {
+        stats.orderCount * 50 + Int(stats.totalSpent.rounded())
     }
 
     // MARK: - Recommendations

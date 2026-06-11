@@ -11,6 +11,29 @@ final class Order: ObservableObject {
     func add(_ foodItem: FoodItem) {
         items.append(foodItem)
     }
+
+    /// Убирает одну единицу блюда из корзины (для счётчика «−» на карточке).
+    func removeOne(_ foodItem: FoodItem) {
+        if let idx = items.lastIndex(where: { $0.id == foodItem.id }) {
+            items.remove(at: idx)
+        }
+    }
+
+    /// Полностью убирает позицию из корзины (кнопка «×»).
+    func removeAll(of foodItem: FoodItem) {
+        items.removeAll { $0.id == foodItem.id }
+    }
+
+    /// Позиции корзины со сгруппированным количеством, в порядке первого добавления.
+    var lines: [(item: FoodItem, quantity: Int)] {
+        var order: [String] = []
+        var map: [String: (item: FoodItem, quantity: Int)] = [:]
+        for item in items {
+            if map[item.id] == nil { order.append(item.id) }
+            map[item.id, default: (item, 0)].quantity += 1
+        }
+        return order.compactMap { map[$0] }
+    }
     
     func deleteItems(at offsets: IndexSet) {
         items.remove(atOffsets: offsets)

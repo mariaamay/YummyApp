@@ -1,39 +1,42 @@
 import UIKit
 
-/// Экран избранного (UIKit). Горизонтальные карусели на
-/// `UICollectionViewCompositionalLayout`: избранное, прошлые заказы (с составом)
-/// и рекомендации. В навбаре справа — иконка профиля.
+/// Экран избранного (UIKit). Кастомная шапка с профилем и сегмент-контролом,
+/// карусель рекомендаций, карточка-приветствие со статистикой, избранное и
+/// прошлые заказы — всё на `UICollectionViewCompositionalLayout` + diffable.
 final class FavoritesViewController: UIViewController {
 
+    private static let globalHeaderKind = "FavoritesGlobalHeader"
+
     private enum Section: Int {
+        case recommendations
+        case greeting
         case favorites
         case pastOrders
-        case recommendations
 
         var title: String {
             switch self {
-            case .favorites: return String(localized: "Your Favorites ♥️")
-            case .pastOrders: return String(localized: "Your past orders")
             case .recommendations: return String(localized: "Recommended for you")
+            case .greeting:        return ""
+            case .favorites:       return String(localized: "Your favorites") + " ❤️"
+            case .pastOrders:      return String(localized: "Your past orders")
             }
         }
     }
 
     private enum Item: Hashable {
-        // Разделяем по секциям: одно и то же блюдо может быть и в избранном,
-        // и в рекомендациях — это разные идентификаторы (иначе diffable падает).
-        case favorite(FoodItem)
         case recommendation(FoodItem)
+        case greeting
+        case favorite(FoodItem)
         case pastOrder(PastOrder)
     }
 
     private let viewModel: FavoritesViewModel
     private var collectionView: UICollectionView!
     private var dataSource: UICollectionViewDiffableDataSource<Section, Item>!
+    private weak var headerView: FavoritesHeaderView?
 
     private lazy var emptyLabel: UILabel = {
         let label = UILabel()
-        label.text = String(localized: "You have no favorites yet.\nTap the heart on a dish to save it.")
         label.numberOfLines = 0
         label.textAlignment = .center
         label.textColor = .secondaryLabel
@@ -53,9 +56,7 @@ final class FavoritesViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = viewModel.title
         view.backgroundColor = .systemBackground
-        configureNavigationBar()
         configureCollectionView()
         configureDataSource()
         configureEmptyState()
@@ -67,19 +68,15 @@ final class FavoritesViewController: UIViewController {
         Task { await viewModel.loadRecommendations() }
     }
 
-    // MARK: - Setup
-
-    private func configureNavigationBar() {
-        // Крупная иконка профиля — встаёт наравне с large-title «Favorites».
-        let button = UIButton(type: .system)
-        button.setImage(
-            UIImage(systemName: "person.crop.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 32)),
-            for: .normal
-        )
-        button.tintColor = .brandPrimaryUIKit
-        button.addTarget(self, action: #selector(profileTapped), for: .touchUpInside)
-        navigationItem.rightBarButtonItem = UIBarButtonItem(customView: button)
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        // Своя шапка → системный навбар не нужен.
+        navigationController?.setNavigationBarHidden(true, animated: animated)
+        // Счётчики в корзине могли измениться на других экранах.
+        applySnapshot()
     }
+
+    // MARK: - Setup
 
     private func configureCollectionView() {
         collectionView = UICollectionView(frame: .zero, collectionViewLayout: makeLayout())
@@ -87,23 +84,23 @@ final class FavoritesViewController: UIViewController {
         collectionView.alwaysBounceVertical = true
         collectionView.translatesAutoresizingMaskIntoConstraints = false
         collectionView.delegate = self
-        collectionView.register(
-            RecommendationCardCell.self,
-            forCellWithReuseIdentifier: RecommendationCardCell.reuseID
-        )
+        collectionView.register(RecommendationCardCell.self, forCellWithReuseIdentifier: RecommendationCardCell.reuseID)
+        collectionView.register(PastOrderCardCell.self, forCellWithReuseIdentifier: PastOrderCardCell.reuseID)
+        collectionView.register(GreetingCardCell.self, forCellWithReuseIdentifier: GreetingCardCell.reuseID)
         collectionView.register(
             SectionHeaderView.self,
             forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader,
             withReuseIdentifier: SectionHeaderView.reuseID
         )
         collectionView.register(
-            PastOrderCardCell.self,
-            forCellWithReuseIdentifier: PastOrderCardCell.reuseID
+            FavoritesHeaderView.self,
+            forSupplementaryViewOfKind: Self.globalHeaderKind,
+            withReuseIdentifier: FavoritesHeaderView.reuseID
         )
         view.addSubview(collectionView)
 
         NSLayoutConstraint.activate([
-            collectionView.topAnchor.constraint(equalTo: view.topAnchor),
+            collectionView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             collectionView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             collectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             collectionView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
@@ -111,40 +108,76 @@ final class FavoritesViewController: UIViewController {
     }
 
     private func makeLayout() -> UICollectionViewLayout {
-        UICollectionViewCompositionalLayout { [weak self] sectionIndex, _ in
-            let section = self?.dataSource.sectionIdentifier(for: sectionIndex) ?? .favorites
-            return self?.makeSection(for: section)
-        }
+        let config = UICollectionViewCompositionalLayoutConfiguration()
+        let globalHeaderSize = NSCollectionLayoutSize(
+            widthDimension: .fractionalWidth(1),
+            heightDimension: .estimated(220)
+        )
+        config.boundarySupplementaryItems = [
+            NSCollectionLayoutBoundarySupplementaryItem(
+                layoutSize: globalHeaderSize,
+                elementKind: Self.globalHeaderKind,
+                alignment: .top
+            )
+        ]
+
+        return UICollectionViewCompositionalLayout(
+            sectionProvider: { [weak self] sectionIndex, _ in
+                let section = self?.dataSource.sectionIdentifier(for: sectionIndex) ?? .recommendations
+                return self?.makeSection(for: section)
+            },
+            configuration: config
+        )
     }
 
     private func makeSection(for section: Section) -> NSCollectionLayoutSection {
-        let size: NSCollectionLayoutSize
         switch section {
+        case .greeting:
+            return makeGreetingSection()
         case .pastOrders:
-            size = NSCollectionLayoutSize(widthDimension: .absolute(260), heightDimension: .absolute(150))
-        case .favorites, .recommendations:
-            size = NSCollectionLayoutSize(widthDimension: .absolute(150), heightDimension: .absolute(185))
+            return makeCarouselSection(
+                itemSize: NSCollectionLayoutSize(widthDimension: .fractionalWidth(0.9), heightDimension: .absolute(78)),
+                withHeader: true
+            )
+        case .recommendations, .favorites:
+            return makeCarouselSection(
+                itemSize: NSCollectionLayoutSize(widthDimension: .absolute(165), heightDimension: .absolute(212)),
+                withHeader: true
+            )
         }
+    }
 
+    private func makeCarouselSection(itemSize: NSCollectionLayoutSize, withHeader: Bool) -> NSCollectionLayoutSection {
+        let item = NSCollectionLayoutItem(layoutSize: itemSize)
+        let group = NSCollectionLayoutGroup.horizontal(layoutSize: itemSize, subitems: [item])
+
+        let section = NSCollectionLayoutSection(group: group)
+        section.orthogonalScrollingBehavior = .continuous
+        section.interGroupSpacing = 12
+        section.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 16, bottom: 20, trailing: 16)
+
+        if withHeader {
+            section.boundarySupplementaryItems = [makeHeaderItem()]
+        }
+        return section
+    }
+
+    private func makeGreetingSection() -> NSCollectionLayoutSection {
+        let size = NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .estimated(150))
         let item = NSCollectionLayoutItem(layoutSize: size)
-        let group = NSCollectionLayoutGroup.horizontal(layoutSize: size, subitems: [item])
+        let group = NSCollectionLayoutGroup.vertical(layoutSize: size, subitems: [item])
+        let section = NSCollectionLayoutSection(group: group)
+        section.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 16, bottom: 20, trailing: 16)
+        return section
+    }
 
-        let layoutSection = NSCollectionLayoutSection(group: group)
-        layoutSection.orthogonalScrollingBehavior = .continuous
-        layoutSection.interGroupSpacing = 12
-        layoutSection.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 16, bottom: 24, trailing: 16)
-
-        let headerSize = NSCollectionLayoutSize(
-            widthDimension: .fractionalWidth(1),
-            heightDimension: .estimated(44)
-        )
-        let header = NSCollectionLayoutBoundarySupplementaryItem(
+    private func makeHeaderItem() -> NSCollectionLayoutBoundarySupplementaryItem {
+        let headerSize = NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .estimated(44))
+        return NSCollectionLayoutBoundarySupplementaryItem(
             layoutSize: headerSize,
             elementKind: UICollectionView.elementKindSectionHeader,
             alignment: .top
         )
-        layoutSection.boundarySupplementaryItems = [header]
-        return layoutSection
     }
 
     private func configureDataSource() {
@@ -157,27 +190,43 @@ final class FavoritesViewController: UIViewController {
             case .recommendation(let food):
                 let reason = self?.viewModel.recommendationReason(for: food, at: indexPath.item)
                 return self?.foodCell(collectionView, indexPath: indexPath, food: food, reason: reason)
+            case .greeting:
+                return self?.greetingCell(collectionView, indexPath: indexPath)
             case .pastOrder(let order):
                 let cell = collectionView.dequeueReusableCell(
-                    withReuseIdentifier: PastOrderCardCell.reuseID,
-                    for: indexPath
+                    withReuseIdentifier: PastOrderCardCell.reuseID, for: indexPath
                 ) as! PastOrderCardCell
                 cell.configure(with: order)
+                cell.onReorder = { [weak self] in self?.viewModel.reorder(order) }
                 return cell
             }
         }
 
-        dataSource.supplementaryViewProvider = { [weak self] collectionView, _, indexPath in
+        dataSource.supplementaryViewProvider = { [weak self] collectionView, kind, indexPath in
+            guard let self else { return nil }
+            if kind == Self.globalHeaderKind {
+                return self.globalHeader(collectionView, indexPath: indexPath)
+            }
             let header = collectionView.dequeueReusableSupplementaryView(
-                ofKind: UICollectionView.elementKindSectionHeader,
-                withReuseIdentifier: SectionHeaderView.reuseID,
-                for: indexPath
+                ofKind: kind, withReuseIdentifier: SectionHeaderView.reuseID, for: indexPath
             ) as! SectionHeaderView
-            if let section = self?.dataSource.sectionIdentifier(for: indexPath.section) {
+            if let section = self.dataSource.sectionIdentifier(for: indexPath.section) {
                 header.configure(title: section.title)
+                header.onSeeAll = { [weak self] in self?.seeAll(for: section) }
             }
             return header
         }
+    }
+
+    private func globalHeader(_ collectionView: UICollectionView, indexPath: IndexPath) -> UICollectionReusableView {
+        let header = collectionView.dequeueReusableSupplementaryView(
+            ofKind: Self.globalHeaderKind, withReuseIdentifier: FavoritesHeaderView.reuseID, for: indexPath
+        ) as! FavoritesHeaderView
+        header.configure(selectedTab: viewModel.selectedTab, points: viewModel.loyaltyPoints)
+        header.onProfileTap = { [weak self] in self?.viewModel.showProfile() }
+        header.onSelectTab = { [weak self] tab in self?.selectTab(tab) }
+        headerView = header
+        return header
     }
 
     private func foodCell(_ collectionView: UICollectionView,
@@ -185,12 +234,37 @@ final class FavoritesViewController: UIViewController {
                           food: FoodItem,
                           reason: RecommendationReason?) -> RecommendationCardCell {
         let cell = collectionView.dequeueReusableCell(
-            withReuseIdentifier: RecommendationCardCell.reuseID,
-            for: indexPath
+            withReuseIdentifier: RecommendationCardCell.reuseID, for: indexPath
         ) as! RecommendationCardCell
-        cell.configure(with: food, isFavorite: viewModel.isFavorite(food), reason: reason)
+        cell.configure(
+            with: food,
+            isFavorite: viewModel.isFavorite(food),
+            reason: reason,
+            orderCount: viewModel.orderCount(food)
+        )
         cell.onFavoriteTap = { [weak self] in self?.viewModel.toggleFavorite(food) }
-        cell.onAddTap = { [weak self] in self?.addFoodToOrder(food) }
+        cell.onAddTap = { [weak self, weak cell] in
+            let count = self?.viewModel.addToOrder(food) ?? 0
+            cell?.setOrderCount(count)
+        }
+        cell.onRemoveTap = { [weak self, weak cell] in
+            let count = self?.viewModel.decrementOrder(food) ?? 0
+            cell?.setOrderCount(count)
+        }
+        return cell
+    }
+
+    private func greetingCell(_ collectionView: UICollectionView, indexPath: IndexPath) -> GreetingCardCell {
+        let cell = collectionView.dequeueReusableCell(
+            withReuseIdentifier: GreetingCardCell.reuseID, for: indexPath
+        ) as! GreetingCardCell
+        cell.configure(
+            title: viewModel.greetingTitle,
+            subtitle: viewModel.greetingSubtitle,
+            orders: viewModel.orderCountText,
+            spent: viewModel.totalSpentText,
+            level: viewModel.loyaltyLevel.title
+        )
         return cell
     }
 
@@ -207,41 +281,79 @@ final class FavoritesViewController: UIViewController {
     // MARK: - Snapshot
 
     private func applySnapshot() {
+        var snapshot = NSDiffableDataSourceSnapshot<Section, Item>()
+
         let favorites = viewModel.items.map(Item.favorite)
         let pastOrders = viewModel.pastOrders.map(Item.pastOrder)
-        // Не фильтруем залайканное — после лайка карточка остаётся в рекомендациях.
         let recommendations = viewModel.recommendations.map(Item.recommendation)
 
-        var snapshot = NSDiffableDataSourceSnapshot<Section, Item>()
-        if !recommendations.isEmpty {
-            snapshot.appendSections([.recommendations])
-            snapshot.appendItems(recommendations, toSection: .recommendations)
+        switch viewModel.selectedTab {
+        case .forYou:
+            if !recommendations.isEmpty {
+                snapshot.appendSections([.recommendations])
+                snapshot.appendItems(recommendations, toSection: .recommendations)
+            }
+            snapshot.appendSections([.greeting])
+            snapshot.appendItems([.greeting], toSection: .greeting)
+            if !favorites.isEmpty {
+                snapshot.appendSections([.favorites])
+                snapshot.appendItems(favorites, toSection: .favorites)
+            }
+            if !pastOrders.isEmpty {
+                snapshot.appendSections([.pastOrders])
+                snapshot.appendItems(pastOrders, toSection: .pastOrders)
+            }
+        case .liked:
+            if !favorites.isEmpty {
+                snapshot.appendSections([.favorites])
+                snapshot.appendItems(favorites, toSection: .favorites)
+            }
+        case .pastOrders:
+            if !pastOrders.isEmpty {
+                snapshot.appendSections([.pastOrders])
+                snapshot.appendItems(pastOrders, toSection: .pastOrders)
+            }
+        case .collections:
+            break
         }
-        if !favorites.isEmpty {
-            snapshot.appendSections([.favorites])
-            snapshot.appendItems(favorites, toSection: .favorites)
-        }
-        if !pastOrders.isEmpty {
-            snapshot.appendSections([.pastOrders])
-            snapshot.appendItems(pastOrders, toSection: .pastOrders)
-        }
-        dataSource.apply(snapshot, animatingDifferences: true)
 
-        emptyLabel.isHidden = !(favorites.isEmpty && pastOrders.isEmpty && recommendations.isEmpty)
+        dataSource.apply(snapshot, animatingDifferences: true)
+        updateEmptyState(isEmpty: snapshot.numberOfItems == 0)
+    }
+
+    private func updateEmptyState(isEmpty: Bool) {
+        emptyLabel.isHidden = !isEmpty
+        switch viewModel.selectedTab {
+        case .collections:
+            emptyLabel.text = String(localized: "Collections coming soon")
+        case .liked:
+            emptyLabel.text = String(localized: "You have no favorites yet.\nTap the heart on a dish to save it.")
+        case .pastOrders:
+            emptyLabel.text = String(localized: "No past orders yet.\nPlace an order to see it here.")
+        case .forYou:
+            emptyLabel.text = String(localized: "You have no favorites yet.\nTap the heart on a dish to save it.")
+        }
     }
 
     // MARK: - Actions
 
-    @objc private func profileTapped() {
-        viewModel.showProfile()
+    private func selectTab(_ tab: FavoritesTabFilter) {
+        guard viewModel.selectedTab != tab else { return }
+        viewModel.selectedTab = tab
+        applySnapshot()
     }
 
-    private func addFoodToOrder(_ food: FoodItem) {
-        let name = viewModel.addToOrder(food)
-        presentAlert(
-            title: String(localized: "Added to Order"),
-            message: String(localized: "\(name) was added to your order.")
-        )
+    private func seeAll(for section: Section) {
+        switch section {
+        case .favorites:  switchTab(to: .liked)
+        case .pastOrders: switchTab(to: .pastOrders)
+        default: break
+        }
+    }
+
+    private func switchTab(to tab: FavoritesTabFilter) {
+        selectTab(tab)
+        headerView?.configure(selectedTab: tab, points: viewModel.loyaltyPoints)
     }
 }
 
@@ -253,23 +365,12 @@ extension FavoritesViewController: UICollectionViewDelegate {
         guard let item = dataSource.itemIdentifier(for: indexPath) else { return }
         switch item {
         case .favorite(let food), .recommendation(let food):
-            let name = viewModel.addToOrder(food)
-            presentAlert(
-                title: String(localized: "Added to Order"),
-                message: String(localized: "\(name) was added to your order.")
-            )
+            let count = viewModel.addToOrder(food)
+            (collectionView.cellForItem(at: indexPath) as? RecommendationCardCell)?.setOrderCount(count)
         case .pastOrder(let order):
-            let count = viewModel.reorder(order)
-            presentAlert(
-                title: String(localized: "Added to Order"),
-                message: String(localized: "\(count) items added to your order.")
-            )
+            viewModel.reorder(order)
+        case .greeting:
+            break
         }
-    }
-
-    private func presentAlert(title: String, message: String) {
-        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default))
-        present(alert, animated: true)
     }
 }

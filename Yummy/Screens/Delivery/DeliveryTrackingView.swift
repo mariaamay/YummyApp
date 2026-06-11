@@ -35,7 +35,7 @@ extension DeliveryTrackingView {
         Map(position: $viewModel.cameraPosition) {
             if !viewModel.routeCoordinates.isEmpty {
                 MapPolyline(coordinates: viewModel.routeCoordinates)
-                    .stroke(Color.brandPrimary, lineWidth: 5)
+                    .stroke(Color.pink, lineWidth: 5)
             }
             if let restaurant = viewModel.restaurant {
                 Annotation("Restaurant", coordinate: restaurant) {
@@ -49,7 +49,7 @@ extension DeliveryTrackingView {
             }
             if let courier = viewModel.courier {
                 Annotation(viewModel.courierName, coordinate: courier) {
-                    MapBadge(systemName: "bicycle", color: .brandPrimary)
+                    MapBadge(systemName: "bicycle", color: .pink)
                 }
             }
         }
@@ -76,7 +76,7 @@ extension DeliveryTrackingView {
                 .frame(maxWidth: .infinity, alignment: .leading)
             
             ProgressView(value: viewModel.progress)
-                .tint(.brandPrimary)
+                .tint(.pink)
             
             HStack {
                 Label("Courier \(viewModel.courierName)", systemImage: "bicycle")

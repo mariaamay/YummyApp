@@ -5,6 +5,12 @@ import SwiftUI
     private let networkManager: NetworkManagerProtocol
     private let pageSize = 20
 
+    private let locationService = LocationService()
+    private let mapService = DeliveryMapService()
+
+    /// Реальный адрес устройства для шапки Home («город, улица»).
+    @Published var locationName: String = String(localized: "Locating…")
+
     /// Полный список после загрузки выбранных категорий (без поиска и постраничной обрезки).
     private var mergedItems: [FoodItem] = []
 
@@ -68,6 +74,15 @@ import SwiftUI
         } catch {
             alertItem = mapToAlert(error)
         }
+    }
+
+    /// Определяет реальную геопозицию и подставляет адрес в шапку Home.
+    func resolveLocation() async {
+        guard let coordinate = await locationService.currentLocation() else {
+            locationName = String(localized: "Set your location")
+            return
+        }
+        locationName = await mapService.placeName(for: coordinate) ?? String(localized: "Set your location")
     }
 
     func loadMore() {

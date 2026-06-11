@@ -5,7 +5,9 @@ struct YummyTabView: View {
     @EnvironmentObject var order: Order
     @EnvironmentObject var favoritesManager: FavoritesManager
     @EnvironmentObject var orderHistory: OrderHistoryManager
+    @EnvironmentObject var notificationsManager: NotificationsManager
     @Environment(\.networkManager) private var networkManager
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         TabView {
@@ -16,7 +18,8 @@ struct YummyTabView: View {
                 favoritesManager: favoritesManager,
                 orderHistory: orderHistory,
                 order: order,
-                networkManager: networkManager
+                networkManager: networkManager,
+                notificationsManager: notificationsManager
             )
             .ignoresSafeArea()
             .tabItem { Label("Favorites", systemImage: "heart") }
@@ -24,6 +27,11 @@ struct YummyTabView: View {
             OrderView()
                 .tabItem { Label("Order", systemImage: "bag") }
                 .badge(order.items.count)
+        }
+        .tint(.pink)
+        .task { notificationsManager.bootstrap() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { notificationsManager.refreshDailyInApp() }
         }
     }
 }

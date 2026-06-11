@@ -40,4 +40,14 @@ struct DeliveryMapService {
         let placemarks = try? await CLGeocoder().geocodeAddressString(address)
         return placemarks?.first?.location?.coordinate
     }
+
+    /// Обратный геокодинг: координата → человекочитаемый адрес (город, улица).
+    func placeName(for coordinate: CLLocationCoordinate2D) async -> String? {
+        let location = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        guard let p = try? await CLGeocoder().reverseGeocodeLocation(location).first else { return nil }
+        var street = p.thoroughfare ?? ""
+        if let num = p.subThoroughfare, !street.isEmpty { street += " \(num)" }
+        let parts = [p.locality, street.isEmpty ? nil : street].compactMap { $0 }
+        return parts.isEmpty ? p.name : parts.joined(separator: ", ")
+    }
 }

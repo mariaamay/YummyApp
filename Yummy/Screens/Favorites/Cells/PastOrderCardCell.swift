@@ -1,23 +1,34 @@
 import UIKit
 
-/// Карточка прошлого заказа: дата, состав (миниатюры блюд) и сумма —
-/// чтобы было наглядно видно, что пользователь заказывал.
+/// Широкая карточка прошлого заказа: миниатюра, название и ресторан,
+/// статус «Delivered», сумма и кнопка повтора заказа.
 final class PastOrderCardCell: UICollectionViewCell {
 
     static let reuseID = "PastOrderCardCell"
+
+    var onReorder: (() -> Void)?
 
     private static let dateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateStyle = .medium
         formatter.timeStyle = .short
+        formatter.doesRelativeDateFormatting = true   // «Today, 19:30»
         return formatter
     }()
 
-    private let maxThumbnails = 4
+    private let thumbnail: UIImageView = {
+        let iv = UIImageView()
+        iv.contentMode = .scaleAspectFill
+        iv.clipsToBounds = true
+        iv.layer.cornerRadius = 12
+        iv.backgroundColor = .tertiarySystemBackground
+        iv.translatesAutoresizingMaskIntoConstraints = false
+        return iv
+    }()
 
-    private let dateLabel: UILabel = {
+    private let nameLabel: UILabel = {
         let label = UILabel()
-        label.font = .preferredFont(forTextStyle: .subheadline).withWeight(.semibold)
+        label.font = .preferredFont(forTextStyle: .subheadline).withWeight(.bold)
         label.translatesAutoresizingMaskIntoConstraints = false
         return label
     }()
@@ -30,13 +41,38 @@ final class PastOrderCardCell: UICollectionViewCell {
         return label
     }()
 
-    private let thumbnailsStack: UIStackView = {
-        let stack = UIStackView()
-        stack.axis = .horizontal
-        stack.spacing = 6
-        stack.alignment = .center
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        return stack
+    private let statusBadge: UILabel = {
+        let label = UILabel()
+        label.text = "  " + String(localized: "Delivered") + "  "
+        label.font = .systemFont(ofSize: 11, weight: .semibold)
+        label.textColor = .systemPink
+        label.backgroundColor = .systemPink.withAlphaComponent(0.15)
+        label.layer.cornerRadius = 9
+        label.layer.masksToBounds = true
+        label.setContentHuggingPriority(.required, for: .horizontal)
+        label.translatesAutoresizingMaskIntoConstraints = false
+        return label
+    }()
+
+    private let priceLabel: UILabel = {
+        let label = UILabel()
+        label.font = .preferredFont(forTextStyle: .subheadline).withWeight(.heavy)
+        label.textColor = .label
+        label.translatesAutoresizingMaskIntoConstraints = false
+        return label
+    }()
+
+    private lazy var reorderButton: UIButton = {
+        let button = UIButton(type: .system)
+        button.setImage(UIImage(systemName: "arrow.clockwise", withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold)), for: .normal)
+        button.tintColor = .systemPink
+        button.backgroundColor = .systemBackground
+        button.layer.cornerRadius = 18
+        button.layer.borderWidth = 1
+        button.layer.borderColor = UIColor.systemPink.withAlphaComponent(0.4).cgColor
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.addTarget(self, action: #selector(reorderTapped), for: .touchUpInside)
+        return button
     }()
 
     override init(frame: CGRect) {
@@ -49,41 +85,12 @@ final class PastOrderCardCell: UICollectionViewCell {
     }
 
     func configure(with order: PastOrder) {
-        dateLabel.text = Self.dateFormatter.string(from: order.date)
-        let itemsText = String(localized: "\(order.itemCount) items")
-        detailLabel.text = String(format: "%@ • $%.2f", itemsText, order.totalPrice)
-
-        thumbnailsStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        for item in order.items.prefix(maxThumbnails) {
-            thumbnailsStack.addArrangedSubview(makeThumbnail(urlString: item.img))
-        }
-        let overflow = order.items.count - maxThumbnails
-        if overflow > 0 {
-            thumbnailsStack.addArrangedSubview(makeOverflowBadge(count: overflow))
-        }
-    }
-
-    private func makeThumbnail(urlString: String) -> UIImageView {
-        let imageView = UIImageView()
-        imageView.contentMode = .scaleAspectFill
-        imageView.clipsToBounds = true
-        imageView.layer.cornerRadius = 8
-        imageView.translatesAutoresizingMaskIntoConstraints = false
-        imageView.widthAnchor.constraint(equalToConstant: 44).isActive = true
-        imageView.heightAnchor.constraint(equalToConstant: 44).isActive = true
-        imageView.setRemoteImage(urlString)
-        return imageView
-    }
-
-    private func makeOverflowBadge(count: Int) -> UIView {
-        let label = UILabel()
-        label.text = "+\(count)"
-        label.font = .preferredFont(forTextStyle: .subheadline).withWeight(.semibold)
-        label.textColor = .secondaryLabel
-        label.textAlignment = .center
-        label.translatesAutoresizingMaskIntoConstraints = false
-        label.widthAnchor.constraint(equalToConstant: 36).isActive = true
-        return label
+        let first = order.items.first
+        nameLabel.text = first?.name ?? String(localized: "Order")
+        let brand = first?.restaurantName ?? ""
+        detailLabel.text = "\(brand) • \(Self.dateFormatter.string(from: order.date))"
+        priceLabel.text = String(format: "$%.2f", order.totalPrice)
+        thumbnail.setRemoteImage(first?.img ?? "")
     }
 
     private func configureLayout() {
@@ -91,27 +98,53 @@ final class PastOrderCardCell: UICollectionViewCell {
         contentView.layer.cornerRadius = 16
         contentView.layer.masksToBounds = true
 
-        let stack = UIStackView(arrangedSubviews: [dateLabel, thumbnailsStack, detailLabel])
-        stack.axis = .vertical
-        stack.spacing = 10
-        stack.alignment = .leading
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        contentView.addSubview(stack)
+        let textStack = UIStackView(arrangedSubviews: [nameLabel, detailLabel])
+        textStack.axis = .vertical
+        textStack.spacing = 3
+        textStack.translatesAutoresizingMaskIntoConstraints = false
+
+        let trailingStack = UIStackView(arrangedSubviews: [statusBadge, priceLabel])
+        trailingStack.axis = .vertical
+        trailingStack.spacing = 6
+        trailingStack.alignment = .trailing
+        trailingStack.translatesAutoresizingMaskIntoConstraints = false
+
+        contentView.addSubview(thumbnail)
+        contentView.addSubview(textStack)
+        contentView.addSubview(trailingStack)
+        contentView.addSubview(reorderButton)
 
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 14),
-            stack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -14),
-            stack.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
-            stack.topAnchor.constraint(greaterThanOrEqualTo: contentView.topAnchor, constant: 12),
-            stack.bottomAnchor.constraint(lessThanOrEqualTo: contentView.bottomAnchor, constant: -12)
+            thumbnail.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 12),
+            thumbnail.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
+            thumbnail.widthAnchor.constraint(equalToConstant: 52),
+            thumbnail.heightAnchor.constraint(equalToConstant: 52),
+
+            textStack.leadingAnchor.constraint(equalTo: thumbnail.trailingAnchor, constant: 12),
+            textStack.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
+            textStack.trailingAnchor.constraint(lessThanOrEqualTo: trailingStack.leadingAnchor, constant: -8),
+
+            trailingStack.trailingAnchor.constraint(equalTo: reorderButton.leadingAnchor, constant: -12),
+            trailingStack.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
+
+            reorderButton.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -12),
+            reorderButton.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
+            reorderButton.widthAnchor.constraint(equalToConstant: 36),
+            reorderButton.heightAnchor.constraint(equalToConstant: 36),
+
+            statusBadge.heightAnchor.constraint(equalToConstant: 20)
         ])
     }
 
+    @objc private func reorderTapped() { onReorder?() }
+
     override func prepareForReuse() {
         super.prepareForReuse()
-        dateLabel.text = nil
+        thumbnail.image = nil
+        nameLabel.text = nil
         detailLabel.text = nil
-        thumbnailsStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        priceLabel.text = nil
+        onReorder = nil
     }
 }
 

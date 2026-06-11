@@ -4,7 +4,7 @@ struct ActivityIndicator: UIViewRepresentable {
     
     func makeUIView(context: Context) -> UIActivityIndicatorView {
         let activityIndicatorView = UIActivityIndicatorView(style: .large)
-        activityIndicatorView.color = UIColor.brandPrimaryUIKit
+        activityIndicatorView.color = UIColor.systemPink
         activityIndicatorView.startAnimating()
         return activityIndicatorView
     }
@@ -22,7 +22,7 @@ struct LoadingView: View {
             ActivityIndicator()
                 
 //            ProgressView()
-//                .progressViewStyle(CircularProgressViewStyle(tint: .brandPrimary))
+//                .progressViewStyle(CircularProgressViewStyle(tint: .pink))
 //                .scaleEffect(2)
         }
     }

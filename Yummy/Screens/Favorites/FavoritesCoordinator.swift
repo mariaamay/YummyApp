@@ -16,17 +16,20 @@ final class FavoritesCoordinator: Coordinator, FavoritesNavigating {
     private let orderHistory: OrderHistoryManager
     private let order: Order
     private let networkManager: NetworkManagerProtocol
+    private let notificationsManager: NotificationsManager
 
     init(navigationController: UINavigationController = UINavigationController(),
          favoritesManager: FavoritesManager,
          orderHistory: OrderHistoryManager,
          order: Order,
-         networkManager: NetworkManagerProtocol) {
+         networkManager: NetworkManagerProtocol,
+         notificationsManager: NotificationsManager) {
         self.navigationController = navigationController
         self.favoritesManager = favoritesManager
         self.orderHistory = orderHistory
         self.order = order
         self.networkManager = networkManager
+        self.notificationsManager = notificationsManager
     }
 
     func start() {
@@ -48,6 +51,8 @@ final class FavoritesCoordinator: Coordinator, FavoritesNavigating {
         let profile = AccountView()
             .environmentObject(favoritesManager)
             .environmentObject(orderHistory)
+            .environmentObject(order)
+            .environmentObject(notificationsManager)
         let hosting = UIHostingController(rootView: profile)
         navigationController.present(hosting, animated: true)
     }

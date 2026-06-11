@@ -7,13 +7,15 @@ struct FavoritesTab: UIViewControllerRepresentable {
     let orderHistory: OrderHistoryManager
     let order: Order
     let networkManager: NetworkManagerProtocol
+    let notificationsManager: NotificationsManager
 
     func makeCoordinator() -> FavoritesCoordinator {
         FavoritesCoordinator(
             favoritesManager: favoritesManager,
             orderHistory: orderHistory,
             order: order,
-            networkManager: networkManager
+            networkManager: networkManager,
+            notificationsManager: notificationsManager
         )
     }
 

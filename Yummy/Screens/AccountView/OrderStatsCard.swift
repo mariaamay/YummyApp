@@ -33,13 +33,13 @@ struct OrderStatsCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             LinearGradient(
-                colors: [Color.brandPrimary, Color.brandPrimary.opacity(0.65)],
+                colors: [Color.pink, Color.pink.opacity(0.65)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
         )
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .shadow(color: Color.brandPrimary.opacity(0.35), radius: 12, x: 0, y: 6)
+        .shadow(color: Color.pink.opacity(0.35), radius: 12, x: 0, y: 6)
     }
 }
 
