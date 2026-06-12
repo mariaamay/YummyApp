@@ -17,19 +17,22 @@ final class FavoritesCoordinator: Coordinator, FavoritesNavigating {
     private let order: Order
     private let networkManager: NetworkManagerProtocol
     private let notificationsManager: NotificationsManager
+    private let analytics: AnalyticsService
 
     init(navigationController: UINavigationController = UINavigationController(),
          favoritesManager: FavoritesManager,
          orderHistory: OrderHistoryManager,
          order: Order,
          networkManager: NetworkManagerProtocol,
-         notificationsManager: NotificationsManager) {
+         notificationsManager: NotificationsManager,
+         analytics: AnalyticsService) {
         self.navigationController = navigationController
         self.favoritesManager = favoritesManager
         self.orderHistory = orderHistory
         self.order = order
         self.networkManager = networkManager
         self.notificationsManager = notificationsManager
+        self.analytics = analytics
     }
 
     func start() {
@@ -38,6 +41,7 @@ final class FavoritesCoordinator: Coordinator, FavoritesNavigating {
             order: order,
             orderHistory: orderHistory,
             networkManager: networkManager,
+            analytics: analytics,
             coordinator: self
         )
         let root = FavoritesViewController(viewModel: viewModel)
@@ -53,6 +57,7 @@ final class FavoritesCoordinator: Coordinator, FavoritesNavigating {
             .environmentObject(orderHistory)
             .environmentObject(order)
             .environmentObject(notificationsManager)
+            .environment(\.analytics, analytics)
         let hosting = UIHostingController(rootView: profile)
         navigationController.present(hosting, animated: true)
     }

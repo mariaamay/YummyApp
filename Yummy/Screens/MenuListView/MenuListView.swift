@@ -7,6 +7,7 @@ struct MenuListView: View {
     @EnvironmentObject private var favoritesManager: FavoritesManager
     @EnvironmentObject private var order: Order
     @EnvironmentObject private var notificationsManager: NotificationsManager
+    @Environment(\.analytics) private var analytics
 
     @State private var heroIndex = 0
     @State private var selectedHome = "All"
@@ -70,6 +71,11 @@ struct MenuListView: View {
         }
         .task { await viewModel.fetchFoodItems() }
         .task { await viewModel.resolveLocation() }
+        .onAppear { analytics.log(.menuViewed) }
+        .onChange(of: viewModel.searchText) { _, query in
+            let trimmed = query.trimmingCharacters(in: .whitespaces)
+            if trimmed.count >= 2 { analytics.log(.searchPerformed(query: trimmed)) }
+        }
         .alert(item: $viewModel.alertItem) { alertItem in
             Alert(title: alertItem.title, message: alertItem.message, dismissButton: alertItem.dismissButton)
         }
@@ -131,15 +137,15 @@ struct MenuListView: View {
                 section(title: String(localized: "Popular Restaurants")) {
                     carousel(restaurants) { item in
                         RestaurantCard(item: item, isFavorite: favoritesManager.isFavorite(item),
-                                       onToggleFavorite: { favoritesManager.toggle(item) },
+                                       onToggleFavorite: { toggleFavorite(item) },
                                        onTap: { open(item) })
                     }
                 }
                 section(title: String(localized: "Recommended for you")) {
                     carousel(recommended) { item in
                         DishCard(item: item, isFavorite: favoritesManager.isFavorite(item),
-                                 onToggleFavorite: { favoritesManager.toggle(item) },
-                                 onAdd: { order.add(item) },
+                                 onToggleFavorite: { toggleFavorite(item) },
+                                 onAdd: { addToCart(item) },
                                  onTap: { open(item) })
                     }
                 }
@@ -282,6 +288,21 @@ struct MenuListView: View {
         selectedHome = cat.title
         viewModel.searchText = ""
         viewModel.selectedCategories = Set(cat.categories ?? Self.defaultCategories)
+        analytics.log(.categorySelected(title: cat.title))
+    }
+
+    // MARK: - Analytics helpers
+
+    private func toggleFavorite(_ item: FoodItem) {
+        let wasFavorite = favoritesManager.isFavorite(item)
+        favoritesManager.toggle(item)
+        analytics.log(wasFavorite ? .itemUnfavorited(item, source: "home")
+                                  : .itemFavorited(item, source: "home"))
+    }
+
+    private func addToCart(_ item: FoodItem) {
+        order.add(item)
+        analytics.log(.addToCart(item, source: "home"))
     }
 
     // MARK: - Search results
@@ -292,8 +313,8 @@ struct MenuListView: View {
                 ForEach(Array(viewModel.foodItems.enumerated()), id: \.element.id) { index, item in
                     FoodSearchRow(item: item,
                                   isFavorite: favoritesManager.isFavorite(item),
-                                  onToggleFavorite: { favoritesManager.toggle(item) },
-                                  onAdd: { order.add(item) })
+                                  onToggleFavorite: { toggleFavorite(item) },
+                                  onAdd: { addToCart(item) })
                         .contentShape(Rectangle())
                         .onTapGesture { open(item) }
                         .onAppear { if index == viewModel.foodItems.count - 1 { viewModel.loadMore() } }
@@ -307,6 +328,7 @@ struct MenuListView: View {
     private func open(_ item: FoodItem) {
         viewModel.selectedFoodItem = item
         viewModel.isShowingDetail = true
+        analytics.log(.viewItem(item))
     }
 
     // MARK: - Static config

@@ -89,7 +89,7 @@ struct AccountView: View {
             Spacer()
             HStack(spacing: 14) {
                 Button { showingEdit = true } label: {
-                    Image(systemName: "gearshape")
+                    Image(systemName: "square.and.pencil")
                         .font(.title2)
                         .foregroundStyle(.gray)
                 }

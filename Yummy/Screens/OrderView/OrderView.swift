@@ -7,6 +7,7 @@ struct OrderView: View {
     @EnvironmentObject var order: Order
     @EnvironmentObject var orderHistory: OrderHistoryManager
     @EnvironmentObject var favoritesManager: FavoritesManager
+    @Environment(\.analytics) private var analytics
 
     @State private var trackedOrder: TrackedOrder?
     @State private var isEditing = false
@@ -168,8 +169,12 @@ struct OrderView: View {
                     onDecrement: {
                         if line.quantity > 1 { order.removeOne(line.item) }
                         else { order.removeAll(of: line.item) }
+                        analytics.log(.orderItemRemoved(line.item))
                     },
-                    onRemove: { order.removeAll(of: line.item) }
+                    onRemove: {
+                        order.removeAll(of: line.item)
+                        analytics.log(.orderItemRemoved(line.item))
+                    }
                 )
                 if index < order.lines.count - 1 {
                     Divider().padding(.leading, 92)
@@ -236,7 +241,10 @@ struct OrderView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
                     ForEach(suggestions) { item in
-                        SuggestionCard(item: item) { order.add(item) }
+                        SuggestionCard(item: item) {
+                            order.add(item)
+                            analytics.log(.addToCart(item, source: "cart_suggestion"))
+                        }
                     }
                 }
             }
@@ -302,13 +310,13 @@ struct OrderView: View {
     private func placeOrder() {
         guard !order.items.isEmpty else { return }
         let placed = order.items
+        analytics.log(.purchase(itemCount: placed.count, value: total))
         orderHistory.record(items: placed)
         order.items.removeAll()
         note = ""
         trackedOrder = TrackedOrder(
             itemCount: placed.count,
-            total: total,
-            originHint: placed.first?.country
+            total: total
         )
     }
 }

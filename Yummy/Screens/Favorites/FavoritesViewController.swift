@@ -64,6 +64,7 @@ final class FavoritesViewController: UIViewController {
         viewModel.onChange = { [weak self] in self?.applySnapshot() }
         viewModel.onRecommendationsChange = { [weak self] in self?.applySnapshot() }
         applySnapshot()
+        viewModel.screenViewed()
 
         Task { await viewModel.loadRecommendations() }
     }

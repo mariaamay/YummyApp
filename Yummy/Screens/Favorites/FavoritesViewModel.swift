@@ -75,6 +75,7 @@ final class FavoritesViewModel {
     private let order: Order
     private let orderHistory: OrderHistoryManager
     private let networkManager: NetworkManagerProtocol
+    private let analytics: AnalyticsService
     private weak var coordinator: FavoritesNavigating?
     private var cancellables = Set<AnyCancellable>()
 
@@ -96,11 +97,13 @@ final class FavoritesViewModel {
          order: Order,
          orderHistory: OrderHistoryManager,
          networkManager: NetworkManagerProtocol,
+         analytics: AnalyticsService,
          coordinator: FavoritesNavigating) {
         self.favoritesManager = favoritesManager
         self.order = order
         self.orderHistory = orderHistory
         self.networkManager = networkManager
+        self.analytics = analytics
         self.coordinator = coordinator
 
         favoritesManager.$favorites
@@ -129,10 +132,16 @@ final class FavoritesViewModel {
 
     /// Добавляет блюдо в корзину. Возвращает, сколько таких блюд уже в заказе
     /// (для счётчика-оверлея на карточке).
-    @discardableResult
+//    @discardableResult
     func addToOrder(_ item: FoodItem) -> Int {
         order.add(item)
+        analytics.log(.addToCart(item, source: "favorites"))
         return orderCount(item)
+    }
+
+    /// Экран Favorites показан — для аналитики (зовётся из VC).
+    func screenViewed() {
+        analytics.log(.favoritesScreenViewed)
     }
 
     /// Сколько раз это блюдо уже добавлено в текущий заказ.
@@ -151,6 +160,7 @@ final class FavoritesViewModel {
     @discardableResult
     func reorder(_ pastOrder: PastOrder) -> Int {
         pastOrder.items.forEach { order.add($0) }
+        analytics.log(.reorderPastOrder(itemCount: pastOrder.items.count))
         return pastOrder.items.count
     }
 
@@ -247,7 +257,10 @@ final class FavoritesViewModel {
     }
 
     func toggleFavorite(_ item: FoodItem) {
+        let wasFavorite = favoritesManager.isFavorite(item)
         favoritesManager.toggle(item)
+        analytics.log(wasFavorite ? .itemUnfavorited(item, source: "favorites")
+                                  : .itemFavorited(item, source: "favorites"))
     }
 
     /// Подбирает топ-rated блюда из любимой категории, исключая уже виденные.

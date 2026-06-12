@@ -68,7 +68,6 @@ final class DeliveryTrackingViewModel: ObservableObject {
 
     private func resolveDeliveryPoint() async -> CLLocationCoordinate2D {
         if let live = await locationService.currentLocation() { return live }
-        if let hint = order.originHint, let geo = await mapService.geocode(hint) { return geo }
         return defaultCoordinate
     }
 

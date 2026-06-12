@@ -5,6 +5,7 @@ struct NotificationsView: View {
 
     @EnvironmentObject private var manager: NotificationsManager
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.analytics) private var analytics
 
     private static let relativeFormatter: RelativeDateTimeFormatter = {
         let f = RelativeDateTimeFormatter()
@@ -42,6 +43,7 @@ struct NotificationsView: View {
                 }
             }
         }
+        .onAppear { analytics.log(.notificationsOpened) }
         // Открыли экран — считаем уведомления прочитанными (гасим бейдж).
         .onDisappear { manager.markAllRead() }
     }

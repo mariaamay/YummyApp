@@ -9,6 +9,8 @@ struct YummyTabView: View {
     @Environment(\.networkManager) private var networkManager
     @Environment(\.scenePhase) private var scenePhase
 
+    let analytics: AnalyticsService
+
     var body: some View {
         TabView {
             MenuListView(networkManager: networkManager)
@@ -19,7 +21,8 @@ struct YummyTabView: View {
                 orderHistory: orderHistory,
                 order: order,
                 networkManager: networkManager,
-                notificationsManager: notificationsManager
+                notificationsManager: notificationsManager,
+                analytics: analytics
             )
             .ignoresSafeArea()
             .tabItem { Label("Favorites", systemImage: "heart") }
@@ -37,5 +40,5 @@ struct YummyTabView: View {
 }
 
 #Preview {
-    YummyTabView()
+    YummyTabView(analytics: FirebaseAnalyticsService())
 }

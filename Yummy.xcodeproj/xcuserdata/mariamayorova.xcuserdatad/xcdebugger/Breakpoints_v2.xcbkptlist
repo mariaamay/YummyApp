@@ -96,8 +96,8 @@
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "18"
             endingLineNumber = "18"
-            landmarkName = "selectedCategories"
-            landmarkType = "24">
+            landmarkName = "MenuListViewModel"
+            landmarkType = "3">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -128,8 +128,8 @@
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "21"
             endingLineNumber = "21"
-            landmarkName = "selectedCategories"
-            landmarkType = "24">
+            landmarkName = "MenuListViewModel"
+            landmarkType = "3">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -176,8 +176,8 @@
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "20"
             endingLineNumber = "20"
-            landmarkName = "selectedCategories"
-            landmarkType = "24">
+            landmarkName = "MenuListViewModel"
+            landmarkType = "3">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -206,40 +206,10 @@
             filePath = "Yummy/Screens/Delivery/DeliveryTrackingViewModel.swift"
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
-            startingLineNumber = "72"
-            endingLineNumber = "72"
+            startingLineNumber = "71"
+            endingLineNumber = "71"
             landmarkName = "resolveDeliveryPoint()"
             landmarkType = "7">
-            <Locations>
-               <Location
-                  uuid = "3FE64846-0DF4-4052-A092-1CD9FE0C0AB5 - c44daecf2af612b6"
-                  shouldBeEnabled = "Yes"
-                  ignoreCount = "0"
-                  continueAfterRunningActions = "No"
-                  symbolName = "(3) suspend resume partial function for Yummy.DeliveryTrackingViewModel.resolveDeliveryPoint() async -&gt; __C.CLLocationCoordinate2D"
-                  moduleName = "Yummy.debug.dylib"
-                  usesParentBreakpointCondition = "Yes"
-                  urlString = "file:///Users/mariamayorova/Desktop/iOS/Yummy/Yummy/Screens/Delivery/DeliveryTrackingViewModel.swift"
-                  startingColumnNumber = "9223372036854775807"
-                  endingColumnNumber = "9223372036854775807"
-                  startingLineNumber = "72"
-                  endingLineNumber = "72">
-               </Location>
-               <Location
-                  uuid = "3FE64846-0DF4-4052-A092-1CD9FE0C0AB5 - edebb98e834e6ac"
-                  shouldBeEnabled = "Yes"
-                  ignoreCount = "0"
-                  continueAfterRunningActions = "No"
-                  symbolName = "(5) suspend resume partial function for Yummy.DeliveryTrackingViewModel.resolveDeliveryPoint() async -&gt; __C.CLLocationCoordinate2D"
-                  moduleName = "Yummy.debug.dylib"
-                  usesParentBreakpointCondition = "Yes"
-                  urlString = "file:///Users/mariamayorova/Desktop/iOS/Yummy/Yummy/Screens/Delivery/DeliveryTrackingViewModel.swift"
-                  startingColumnNumber = "9223372036854775807"
-                  endingColumnNumber = "9223372036854775807"
-                  startingLineNumber = "72"
-                  endingLineNumber = "72">
-               </Location>
-            </Locations>
          </BreakpointContent>
       </BreakpointProxy>
    </Breakpoints>

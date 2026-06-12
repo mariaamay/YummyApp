@@ -1,4 +1,13 @@
 import SwiftUI
+import FirebaseCore
+
+class AppDelegate: NSObject, UIApplicationDelegate {
+  func application(_ application: UIApplication,
+                   didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey : Any]? = nil) -> Bool {
+    FirebaseApp.configure()
+    return true
+  }
+}
 
 @main
 struct YummyApp: App {
@@ -10,15 +19,20 @@ struct YummyApp: App {
     private let networkManager: NetworkManagerProtocol = NetworkManager(
         service: APIService(urlSession: .shared)
     )
+    private let analytics: AnalyticsService = FirebaseAnalyticsService()
+
+    /// Firebase конфигурируется в AppDelegate через FirebaseApp.configure().
+    @UIApplicationDelegateAdaptor(AppDelegate.self) var delegate
 
     var body: some Scene {
         WindowGroup {
-            YummyTabView()
+            YummyTabView(analytics: analytics)
                 .environmentObject(order)
                 .environmentObject(favoritesManager)
                 .environmentObject(orderHistory)
                 .environmentObject(notificationsManager)
                 .environment(\.networkManager, networkManager)
+                .environment(\.analytics, analytics)
         }
     }
 }

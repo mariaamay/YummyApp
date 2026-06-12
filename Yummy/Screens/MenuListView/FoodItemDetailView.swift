@@ -4,6 +4,7 @@ struct FoodItemDetailView: View {
     
     @EnvironmentObject var order: Order
     @EnvironmentObject var favoritesManager: FavoritesManager
+    @Environment(\.analytics) private var analytics
 
     let foodItem: FoodItem
     @Binding var isShowingDetail: Bool
@@ -48,6 +49,7 @@ struct FoodItemDetailView: View {
 
                 Button {
                     order.add(foodItem)
+                    analytics.log(.addToCart(foodItem, source: "detail"))
                     isShowingDetail = false
                 } label: {
                     (Text(verbatim: "$\(String(format: "%.2f", foodItem.price)) - ") + Text("Add To Order"))
