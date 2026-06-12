@@ -6,8 +6,10 @@ struct YummyTabView: View {
     @EnvironmentObject var favoritesManager: FavoritesManager
     @EnvironmentObject var orderHistory: OrderHistoryManager
     @EnvironmentObject var notificationsManager: NotificationsManager
+    @EnvironmentObject var deliveryAddressStore: DeliveryAddressStore
     @Environment(\.networkManager) private var networkManager
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage("isDarkMode") private var isDarkMode = false
 
     let analytics: AnalyticsService
 
@@ -22,7 +24,8 @@ struct YummyTabView: View {
                 order: order,
                 networkManager: networkManager,
                 notificationsManager: notificationsManager,
-                analytics: analytics
+                analytics: analytics,
+                deliveryAddressStore: deliveryAddressStore
             )
             .ignoresSafeArea()
             .tabItem { Label("Favorites", systemImage: "heart") }
@@ -32,9 +35,18 @@ struct YummyTabView: View {
                 .badge(order.items.count)
         }
         .tint(.pink)
+        .preferredColorScheme(isDarkMode ? .dark : .light)
+        // Тап по пушу открывает экран уведомлений из любой вкладки.
+        .sheet(isPresented: $notificationsManager.shouldOpenNotifications) {
+            NotificationsView()
+        }
         .task { notificationsManager.bootstrap() }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { notificationsManager.refreshDailyInApp() }
+            if phase == .active {
+                notificationsManager.refreshDailyInApp()
+                // Подхватываем пуши, доставленные пока приложение было в фоне.
+                notificationsManager.syncDelivered()
+            }
         }
     }
 }

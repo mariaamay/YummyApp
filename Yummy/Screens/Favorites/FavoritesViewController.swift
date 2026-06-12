@@ -123,29 +123,72 @@ final class FavoritesViewController: UIViewController {
         ]
 
         return UICollectionViewCompositionalLayout(
-            sectionProvider: { [weak self] sectionIndex, _ in
+            sectionProvider: { [weak self] sectionIndex, environment in
                 let section = self?.dataSource.sectionIdentifier(for: sectionIndex) ?? .recommendations
-                return self?.makeSection(for: section)
+                return self?.makeSection(for: section, environment: environment)
             },
             configuration: config
         )
     }
 
-    private func makeSection(for section: Section) -> NSCollectionLayoutSection {
+    private func makeSection(for section: Section, environment: NSCollectionLayoutEnvironment) -> NSCollectionLayoutSection {
         switch section {
         case .greeting:
             return makeGreetingSection()
         case .pastOrders:
+            // Во вкладке Past Orders — вертикальный список во всю ширину,
+            // в остальных — горизонтальная карусель.
+            if viewModel.selectedTab == .pastOrders {
+                return makePastOrdersListSection()
+            }
+            // Ширина карточки = как в списке (вся ширина минус боковые отступы 16+16).
+            let cardWidth = environment.container.effectiveContentSize.width - 32
             return makeCarouselSection(
-                itemSize: NSCollectionLayoutSize(widthDimension: .fractionalWidth(0.9), heightDimension: .absolute(78)),
+                itemSize: NSCollectionLayoutSize(widthDimension: .absolute(cardWidth), heightDimension: .absolute(96)),
                 withHeader: true
             )
-        case .recommendations, .favorites:
+        case .favorites:
+            // Во вкладке Liked показываем избранное сеткой 2 колонки (вертикальный скролл),
+            // в остальных — горизонтальной каруселью.
+            if viewModel.selectedTab == .liked {
+                return makeFavoritesGridSection()
+            }
+            return makeCarouselSection(
+                itemSize: NSCollectionLayoutSize(widthDimension: .absolute(165), heightDimension: .absolute(212)),
+                withHeader: true
+            )
+        case .recommendations:
             return makeCarouselSection(
                 itemSize: NSCollectionLayoutSize(widthDimension: .absolute(165), heightDimension: .absolute(212)),
                 withHeader: true
             )
         }
+    }
+
+    /// Вертикальный список во всю ширину для вкладки Past Orders.
+    private func makePastOrdersListSection() -> NSCollectionLayoutSection {
+        let size = NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .absolute(96))
+        let item = NSCollectionLayoutItem(layoutSize: size)
+        let group = NSCollectionLayoutGroup.horizontal(layoutSize: size, subitems: [item])
+
+        let section = NSCollectionLayoutSection(group: group)
+        section.interGroupSpacing = 12
+        section.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 16, bottom: 24, trailing: 16)
+        return section
+    }
+
+    /// Сетка 2×N для вкладки Liked — вертикальный скролл.
+    private func makeFavoritesGridSection() -> NSCollectionLayoutSection {
+        let itemSize = NSCollectionLayoutSize(widthDimension: .fractionalWidth(0.5), heightDimension: .fractionalHeight(1))
+        let item = NSCollectionLayoutItem(layoutSize: itemSize)
+        item.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6)
+
+        let groupSize = NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .absolute(224))
+        let group = NSCollectionLayoutGroup.horizontal(layoutSize: groupSize, subitem: item, count: 2)
+
+        let section = NSCollectionLayoutSection(group: group)
+        section.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 10, bottom: 24, trailing: 10)
+        return section
     }
 
     private func makeCarouselSection(itemSize: NSCollectionLayoutSize, withHeader: Bool) -> NSCollectionLayoutSection {
@@ -314,8 +357,6 @@ final class FavoritesViewController: UIViewController {
                 snapshot.appendSections([.pastOrders])
                 snapshot.appendItems(pastOrders, toSection: .pastOrders)
             }
-        case .collections:
-            break
         }
 
         dataSource.apply(snapshot, animatingDifferences: true)
@@ -325,8 +366,6 @@ final class FavoritesViewController: UIViewController {
     private func updateEmptyState(isEmpty: Bool) {
         emptyLabel.isHidden = !isEmpty
         switch viewModel.selectedTab {
-        case .collections:
-            emptyLabel.text = String(localized: "Collections coming soon")
         case .liked:
             emptyLabel.text = String(localized: "You have no favorites yet.\nTap the heart on a dish to save it.")
         case .pastOrders:
@@ -342,19 +381,28 @@ final class FavoritesViewController: UIViewController {
         guard viewModel.selectedTab != tab else { return }
         viewModel.selectedTab = tab
         applySnapshot()
+        // Секция .favorites одна и та же в обеих вкладках, но раскладка разная
+        // (карусель ↔ сетка) — заставляем layout пересчитаться.
+        collectionView.collectionViewLayout.invalidateLayout()
     }
 
     private func seeAll(for section: Section) {
         switch section {
-        case .favorites:  switchTab(to: .liked)
-        case .pastOrders: switchTab(to: .pastOrders)
-        default: break
+        case .favorites:       switchTab(to: .liked)
+        case .pastOrders:      switchTab(to: .pastOrders)
+        case .recommendations: viewModel.showAllRecommendations()
+        case .greeting:        break
         }
     }
 
     private func switchTab(to tab: FavoritesTabFilter) {
         selectTab(tab)
         headerView?.configure(selectedTab: tab, points: viewModel.loyaltyPoints)
+    }
+
+    /// Программно открыть вкладку «Past Orders» (например, из профиля по «See all»).
+    func selectPastOrdersTab() {
+        switchTab(to: .pastOrders)
     }
 }
 
@@ -366,10 +414,11 @@ extension FavoritesViewController: UICollectionViewDelegate {
         guard let item = dataSource.itemIdentifier(for: indexPath) else { return }
         switch item {
         case .favorite(let food), .recommendation(let food):
-            let count = viewModel.addToOrder(food)
-            (collectionView.cellForItem(at: indexPath) as? RecommendationCardCell)?.setOrderCount(count)
+            // Тап по карточке открывает детальный экран, а не добавляет в заказ.
+            viewModel.openDetail(food)
         case .pastOrder(let order):
-            viewModel.reorder(order)
+            // Тап по карточке — показываем состав заказа. Повтор заказа — только по кнопке ↻.
+            viewModel.openPastOrder(order)
         case .greeting:
             break
         }

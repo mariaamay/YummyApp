@@ -5,7 +5,7 @@ struct AppNotification: Codable, Identifiable, Hashable {
     let id: UUID
     let title: String
     let body: String
-    let icon: String        // SF Symbol
+    let icon: String
     let date: Date
     var isRead: Bool
 

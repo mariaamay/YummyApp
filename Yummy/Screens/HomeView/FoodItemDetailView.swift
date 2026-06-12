@@ -29,8 +29,12 @@ struct FoodItemDetailView: View {
                     .padding()
 
                 HStack(spacing: 40) {
-                    NutritionInfo(title: "Rate", value: "\(foodItem.rate) g")
-                    NutritionInfo(title: "Country", value: "\(foodItem.country) g")
+                    NutritionInfo(
+                        title: "Rate",
+                        value: String(repeating: "★", count: min(max(foodItem.rate, 0), 5))
+                             + String(repeating: "☆", count: 5 - min(max(foodItem.rate, 0), 5))
+                    )
+                    NutritionInfo(title: "Country", value: "\(foodItem.country)")
                 }
             }
 

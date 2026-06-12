@@ -3,12 +3,12 @@ import SwiftUI
 @MainActor final class MenuListViewModel: ObservableObject {
 
     private let networkManager: NetworkManagerProtocol
-    private let pageSize = 20
 
     private let locationService = LocationService()
     private let mapService = DeliveryMapService()
 
-    /// Реальный адрес устройства для шапки Home («город, улица»).
+    /// Геокодированный адрес устройства — фолбэк, когда вручную адрес не выбран
+    /// (выбранный адрес хранит `DeliveryAddressStore`).
     @Published var locationName: String = String(localized: "Locating…")
 
     /// Полный список после загрузки выбранных категорий (без поиска и постраничной обрезки).
@@ -30,17 +30,9 @@ import SwiftUI
     /// Фильтр по названию, описанию и стране (клиентский).
     @Published var searchText: String = "" {
         didSet {
-            if oldValue != searchText {
-                visibleLimit = pageSize
-                applyFilterAndPagination()
-            }
+            if oldValue != searchText { applyFilter() }
         }
     }
-
-    /// Сколько элементов показываем из отфильтрованного списка (клиентская пагинация).
-    private var visibleLimit: Int = 20
-
-    @Published private(set) var hasMore: Bool = false
 
     init(networkManager: NetworkManagerProtocol) {
         self.networkManager = networkManager
@@ -69,27 +61,19 @@ import SwiftUI
             }
 
             mergedItems = Self.uniqueItems(combined).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-            visibleLimit = pageSize
-            applyFilterAndPagination()
+            applyFilter()
         } catch {
             alertItem = mapToAlert(error)
         }
     }
 
-    /// Определяет реальную геопозицию и подставляет адрес в шапку Home.
+    /// Определяет реальную геопозицию для фолбэка в шапке Home.
     func resolveLocation() async {
         guard let coordinate = await locationService.currentLocation() else {
             locationName = String(localized: "Set your location")
             return
         }
         locationName = await mapService.placeName(for: coordinate) ?? String(localized: "Set your location")
-    }
-
-    func loadMore() {
-        let filtered = filteredItems(from: mergedItems)
-        guard visibleLimit < filtered.count else { return }
-        visibleLimit = min(visibleLimit + pageSize, filtered.count)
-        applyFilterAndPagination()
     }
 
     private func filteredItems(from items: [FoodItem]) -> [FoodItem] {
@@ -104,10 +88,10 @@ import SwiftUI
         }
     }
 
-    private func applyFilterAndPagination() {
-        let filtered = filteredItems(from: mergedItems)
-        foodItems = Array(filtered.prefix(visibleLimit))
-        hasMore = visibleLimit < filtered.count
+    /// Весь загруженный список с учётом поиска. Ленивую отрисовку обеспечивают
+    /// `LazyVStack`/`LazyVGrid` во вью — клиентской пагинации больше нет.
+    private func applyFilter() {
+        foodItems = filteredItems(from: mergedItems)
     }
 
     private func mapToAlert(_ error: Error) -> AlertItem {

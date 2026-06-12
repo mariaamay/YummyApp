@@ -23,11 +23,28 @@ final class NotificationsManager: ObservableObject {
     /// Уведомления, свежие сверху.
     @Published private(set) var items: [AppNotification]
 
+    /// Стало `true`, когда пользователь тапнул по пушу — открываем экран уведомлений.
+    @Published var shouldOpenNotifications = false
+
     var unreadCount: Int { items.filter { !$0.isRead }.count }
+
+    /// Отдельный NSObject-делегат (без @MainActor-нюансов с @objc-методами).
+    private let pushDelegate = PushNotificationDelegate()
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        self.items = Self.load(from: defaults, key: key)
+        self.items = Self.load(from: defaults, key: "appNotifications")
+        // Делегат ставим сразу, чтобы ловить доставку и тап по пушу (в т.ч. холодный старт).
+        pushDelegate.onForeground = { [weak self] notification in
+            Task { @MainActor in self?.record(from: notification) }
+        }
+        pushDelegate.onTap = { [weak self] notification in
+            Task { @MainActor in
+                self?.record(from: notification)
+                self?.shouldOpenNotifications = true
+            }
+        }
+        UNUserNotificationCenter.current().delegate = pushDelegate
     }
 
     // MARK: - Lifecycle
@@ -36,7 +53,35 @@ final class NotificationsManager: ObservableObject {
     func bootstrap() {
         seedIfNeeded()
         refreshDailyInApp()
+        syncDelivered()
         requestAuthorizationAndSchedule()
+    }
+
+    /// Заносит доставленное системой уведомление в in-app список (с дедупом по содержимому за день).
+    func record(from notification: UNNotification) {
+        let content = notification.request.content
+        let title = content.title
+        let body = content.body
+        guard !title.isEmpty else { return }
+        if items.contains(where: {
+            $0.title == title && $0.body == body && Calendar.current.isDateInToday($0.date)
+        }) { return }
+        let icon = (content.userInfo["icon"] as? String) ?? "bell.fill"
+        prepend(AppNotification(title: title, body: body, icon: icon, date: notification.date))
+    }
+
+    /// Переносит в список уже доставленные уведомления из Центра уведомлений
+    /// (например, пришедшие в фоне и не тапнутые).
+    func syncDelivered() {
+        let center = UNUserNotificationCenter.current()
+        center.getDeliveredNotifications { delivered in
+            guard !delivered.isEmpty else { return }
+            Task { @MainActor [weak self] in
+                for notification in delivered { self?.record(from: notification) }
+                // Перенесли в список — убираем из Центра, чтобы не дублировать при следующем .active.
+                center.removeDeliveredNotifications(withIdentifiers: delivered.map { $0.request.identifier })
+            }
+        }
     }
 
     /// Добавляет ровно один «дневной» айтем, если за сегодня его ещё не было.
@@ -62,6 +107,12 @@ final class NotificationsManager: ObservableObject {
         persist()
     }
 
+    /// Удаляет одно уведомление из списка.
+    func delete(_ notification: AppNotification) {
+        items.removeAll { $0.id == notification.id }
+        persist()
+    }
+
     private func seedIfNeeded() {
         guard items.isEmpty else { return }
         prepend(AppNotification(
@@ -83,7 +134,9 @@ final class NotificationsManager: ObservableObject {
         let center = UNUserNotificationCenter.current()
         center.requestAuthorization(options: [.alert, .badge, .sound]) { [weak self] granted, _ in
             guard granted else { return }
-            Task { @MainActor in self?.scheduleDaily() }
+            Task { @MainActor in
+                self?.scheduleDaily()
+            }
         }
     }
 
@@ -159,5 +212,34 @@ final class NotificationsManager: ObservableObject {
             return []
         }
         return stored
+    }
+}
+
+// MARK: - UNUserNotificationCenterDelegate (отдельный NSObject)
+
+/// Простой NSObject-делегат: показывает баннер в foreground и обрабатывает тап по пушу.
+private final class PushNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
+
+    var onForeground: (UNNotification) -> Void = { _ in }
+    var onTap: (UNNotification) -> Void = { _ in }
+
+    /// Доставка во время работы приложения — заносим в список (баннер тоже показываем).
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        onForeground(notification)
+        completionHandler([.banner, .list, .sound, .badge])
+    }
+
+    /// Тап по пушу → заносим в список и открываем экран уведомлений.
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        onTap(response.notification)
+        completionHandler()
     }
 }

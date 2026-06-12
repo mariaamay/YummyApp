@@ -16,6 +16,7 @@ struct YummyApp: App {
     private let favoritesManager = FavoritesManager()
     private let orderHistory = OrderHistoryManager()
     private let notificationsManager = NotificationsManager()
+    private let deliveryAddressStore = DeliveryAddressStore()
     private let networkManager: NetworkManagerProtocol = NetworkManager(
         service: APIService(urlSession: .shared)
     )
@@ -31,6 +32,7 @@ struct YummyApp: App {
                 .environmentObject(favoritesManager)
                 .environmentObject(orderHistory)
                 .environmentObject(notificationsManager)
+                .environmentObject(deliveryAddressStore)
                 .environment(\.networkManager, networkManager)
                 .environment(\.analytics, analytics)
         }

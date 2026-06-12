@@ -14,7 +14,7 @@ struct OrderView: View {
     @State private var showingNote = false
     @State private var note = ""
 
-    private let freeDeliveryThreshold = 25.0
+    private let freeDeliveryThreshold = 100.0
     private let deliveryFee = 2.90
     private let serviceFee = 1.20
 

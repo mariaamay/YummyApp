@@ -19,13 +19,22 @@ struct NotificationsView: View {
                 if manager.items.isEmpty {
                     emptyState
                 } else {
-                    ScrollView {
-                        LazyVStack(spacing: 12) {
-                            ForEach(manager.items) { row($0) }
+                    List {
+                        ForEach(manager.items) { item in
+                            row(item)
+                                .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
+                                .listRowSeparator(.hidden)
+                                .listRowBackground(Color.clear)
+                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                    Button(role: .destructive) {
+                                        manager.delete(item)
+                                    } label: {
+                                        Label("Delete", systemImage: "trash")
+                                    }
+                                }
                         }
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 16)
                     }
+                    .listStyle(.plain)
                 }
             }
             .background(Color(.systemGroupedBackground))

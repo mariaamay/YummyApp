@@ -3,6 +3,9 @@ import Combine
 
 protocol FavoritesNavigating: AnyObject {
     func showProfile()
+    func showDetail(for item: FoodItem)
+    func showDishes(title: String, items: [FoodItem])
+    func showOrderDetail(_ order: PastOrder)
 }
 
 /// Причина рекомендации — текст для плашки + тип (под него подбирается цвет в ячейке).
@@ -35,14 +38,13 @@ enum RecommendationReason {
 
 /// Вкладки сегмент-контрола в шапке экрана.
 enum FavoritesTabFilter: Int, CaseIterable {
-    case forYou, liked, pastOrders, collections
+    case forYou, liked, pastOrders
 
     var title: String {
         switch self {
         case .forYou: return String(localized: "For You")
         case .liked: return String(localized: "Liked")
         case .pastOrders: return String(localized: "Past Orders")
-        case .collections: return String(localized: "Collections")
         }
     }
 
@@ -51,7 +53,6 @@ enum FavoritesTabFilter: Int, CaseIterable {
         case .forYou: return "heart.fill"
         case .liked: return "heart"
         case .pastOrders: return "clock.arrow.circlepath"
-        case .collections: return "bag"
         }
     }
 }
@@ -156,16 +157,30 @@ final class FavoritesViewModel {
         return orderCount(item)
     }
 
-    /// Повторяет прошлый заказ — добавляет все его позиции в корзину. Возвращает их количество.
-    @discardableResult
-    func reorder(_ pastOrder: PastOrder) -> Int {
+    /// Повторяет прошлый заказ — добавляет все его позиции в корзину.
+    func reorder(_ pastOrder: PastOrder) {
         pastOrder.items.forEach { order.add($0) }
         analytics.log(.reorderPastOrder(itemCount: pastOrder.items.count))
-        return pastOrder.items.count
     }
 
     func showProfile() {
         coordinator?.showProfile()
+    }
+
+    /// Тап по карточке блюда — открываем детальный экран (а не добавляем в заказ).
+    func openDetail(_ item: FoodItem) {
+        analytics.log(.viewItem(item))
+        coordinator?.showDetail(for: item)
+    }
+
+    /// Тап по карточке прошлого заказа — открываем состав заказа (без повторного заказа).
+    func openPastOrder(_ order: PastOrder) {
+        coordinator?.showOrderDetail(order)
+    }
+
+    /// «See all» в блоке рекомендаций — открываем грид со всеми рекомендациями.
+    func showAllRecommendations() {
+        coordinator?.showDishes(title: String(localized: "Recommended for you"), items: recommendations)
     }
 
     // MARK: - Greeting / Stats

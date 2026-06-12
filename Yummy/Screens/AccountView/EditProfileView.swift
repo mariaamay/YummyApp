@@ -7,6 +7,7 @@ struct EditProfileView: View {
     @ObservedObject var viewModel: AccountViewModel
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focusedTextField: FormTextField?
+    @AppStorage("isDarkMode") private var isDarkMode = false
 
     enum FormTextField {
         case firstName, lastName, email
@@ -46,9 +47,8 @@ struct EditProfileView: View {
                     }
                 }
 
-                Section(header: Text("Requests")) {
-                    Toggle("Extra Napkins", isOn: $viewModel.user.extraNapkins)
-                    Toggle("Frequent Refills", isOn: $viewModel.user.frequentRefills)
+                Section(header: Text("Appearance")) {
+                    Toggle("Dark Mode", isOn: $isDarkMode)
                 }
                 .toggleStyle(SwitchToggleStyle(tint: Color.pink))
             }

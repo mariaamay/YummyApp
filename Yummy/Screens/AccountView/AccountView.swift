@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 
 /// Дашборд профиля: приветствие, карточка участника со статистикой и прогрессом,
 /// баннер уровня, статусы заказов, быстрые действия и недавние заказы.
@@ -9,6 +10,9 @@ struct AccountView: View {
     @EnvironmentObject private var favoritesManager: FavoritesManager
     @EnvironmentObject private var order: Order
     @EnvironmentObject private var notificationsManager: NotificationsManager
+
+    /// «See all» в разделе My Orders (по умолчанию ничего не делает — задаётся координатором).
+    var onSeeAllOrders: () -> Void = {}
 
     @State private var showingEdit = false
     @State private var showingNotifications = false
@@ -51,17 +55,17 @@ struct AccountView: View {
                     orders: stats.orderCount,
                     favorites: favoritesManager.favorites.count,
                     coupons: 6,
-                    spent: stats.totalSpent,
-                    onEdit: { showingEdit = true }
+                    spent: stats.totalSpent
                 )
                 GoldBanner(level: level)
-                MyOrdersSection(pendingCount: order.items.isEmpty ? 0 : 1)
+                MyOrdersSection(pendingCount: order.items.isEmpty ? 0 : 1, onSeeAll: onSeeAllOrders)
                 ShortcutsSection()
                 RecentlyOrderedSection(
                     orders: orderHistory.orders,
                     isFavorite: { favoritesManager.isFavorite($0) },
                     onToggleFavorite: { favoritesManager.toggle($0) },
-                    onReorder: { past in past.items.forEach { order.add($0) } }
+                    onReorder: { past in past.items.forEach { order.add($0) } },
+                    onSeeAll: onSeeAllOrders
                 )
             }
             .padding(.horizontal, 20)
@@ -89,7 +93,7 @@ struct AccountView: View {
             Spacer()
             HStack(spacing: 14) {
                 Button { showingEdit = true } label: {
-                    Image(systemName: "square.and.pencil")
+                    Image(systemName: "gearshape")
                         .font(.title2)
                         .foregroundStyle(.gray)
                 }
@@ -125,24 +129,30 @@ private struct MemberCard: View {
     let favorites: Int
     let coupons: Int
     let spent: Double
-    let onEdit: () -> Void
+
+    @AppStorage("profilePhoto") private var photoData: Data?
+    @State private var photoItem: PhotosPickerItem?
 
     var body: some View {
         VStack(spacing: 18) {
             HStack(alignment: .top, spacing: 16) {
                 ZStack(alignment: .bottomTrailing) {
-                    Image(systemName: "person.crop.circle.fill")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 76, height: 76)
-                        .foregroundStyle(Color.pink)
-                    Button(action: onEdit) {
+                    avatar
+                    // Карандаш = выбрать фото профиля через PhotosPicker.
+                    PhotosPicker(selection: $photoItem, matching: .images) {
                         Image(systemName: "pencil")
                             .font(.system(size: 12, weight: .bold))
                             .foregroundStyle(.primary)
                             .padding(6)
                             .background(Circle().fill(Color(.systemBackground)))
                             .overlay(Circle().stroke(Color(.systemGray5)))
+                    }
+                    .onChange(of: photoItem) { _, newItem in
+                        Task {
+                            if let data = try? await newItem?.loadTransferable(type: Data.self) {
+                                photoData = data
+                            }
+                        }
                     }
                 }
 
@@ -176,6 +186,23 @@ private struct MemberCard: View {
             )
         )
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    @ViewBuilder
+    private var avatar: some View {
+        if let photoData, let uiImage = UIImage(data: photoData) {
+            Image(uiImage: uiImage)
+                .resizable()
+                .scaledToFill()
+                .frame(width: 76, height: 76)
+                .clipShape(Circle())
+        } else {
+            Image(systemName: "person.crop.circle.fill")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 76, height: 76)
+                .foregroundStyle(Color.pink)
+        }
     }
 
     private var memberBadge: some View {
@@ -271,10 +298,11 @@ private struct GoldBanner: View {
 
 private struct MyOrdersSection: View {
     let pendingCount: Int
+    var onSeeAll: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionTitle(title: String(localized: "My Orders"))
+            SectionTitle(title: String(localized: "My Orders"), onSeeAll: onSeeAll)
             HStack(spacing: 0) {
                 status("bag", String(localized: "To order"), badge: pendingCount)
                 status("hourglass", String(localized: "Preparing"))
@@ -314,37 +342,51 @@ private struct MyOrdersSection: View {
 // MARK: - Shortcuts
 
 private struct ShortcutsSection: View {
+    @EnvironmentObject private var addressStore: DeliveryAddressStore
+    @State private var showingAddresses = false
+    @State private var comingSoon = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Shortcuts").font(.title3.bold())
             VStack(spacing: 0) {
-                row("location.fill", .pink, String(localized: "Delivery Addresses"), String(localized: "\(3) saved"))
+                row("location.fill", .pink, String(localized: "Delivery Addresses"),
+                    String(localized: "\(addressStore.addresses.count) saved")) { showingAddresses = true }
                 Divider().padding(.leading, 56)
-                row("creditcard.fill", .orange, String(localized: "Payment Methods"), String(localized: "\(2) cards"))
+                row("creditcard.fill", .orange, String(localized: "Payment Methods"),
+                    String(localized: "\(2) cards")) { comingSoon = true }
                 Divider().padding(.leading, 56)
-                row("bookmark.fill", .pink, String(localized: "Saved Restaurants"), String(localized: "\(12) places"))
-                Divider().padding(.leading, 56)
-                row("gift.fill", .purple, String(localized: "Invite Friends"), String(localized: "Get $5"), accent: true)
+                row("gift.fill", .purple, String(localized: "Invite Friends"),
+                    String(localized: "Get $5"), accent: true) { comingSoon = true }
             }
             .background(RoundedRectangle(cornerRadius: 18).fill(Color(.secondarySystemGroupedBackground)))
         }
+        .sheet(isPresented: $showingAddresses) { DeliveryAddressesView() }
+        .alert("Coming soon", isPresented: $comingSoon) {
+            Button("OK", role: .cancel) {}
+        }
     }
 
-    private func row(_ icon: String, _ color: Color, _ title: String, _ trailing: String, accent: Bool = false) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: icon)
-                .font(.system(size: 15))
-                .foregroundStyle(color)
-                .frame(width: 32, height: 32)
-                .background(RoundedRectangle(cornerRadius: 9).fill(color.opacity(0.15)))
-            Text(title).font(.subheadline)
-            Spacer()
-            Text(trailing)
-                .font(.subheadline)
-                .foregroundStyle(accent ? Color.pink : .secondary)
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+    private func row(_ icon: String, _ color: Color, _ title: String, _ trailing: String,
+                     accent: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: icon)
+                    .font(.system(size: 15))
+                    .foregroundStyle(color)
+                    .frame(width: 32, height: 32)
+                    .background(RoundedRectangle(cornerRadius: 9).fill(color.opacity(0.15)))
+                Text(title).font(.subheadline).foregroundStyle(.primary)
+                Spacer()
+                Text(trailing)
+                    .font(.subheadline)
+                    .foregroundStyle(accent ? Color.pink : .secondary)
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 13)
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, 12).padding(.vertical, 13)
+        .buttonStyle(.plain)
     }
 }
 
@@ -355,6 +397,7 @@ private struct RecentlyOrderedSection: View {
     let isFavorite: (FoodItem) -> Bool
     let onToggleFavorite: (FoodItem) -> Void
     let onReorder: (PastOrder) -> Void
+    var onSeeAll: () -> Void
 
     private static let relativeFormatter: RelativeDateTimeFormatter = {
         let f = RelativeDateTimeFormatter()
@@ -365,7 +408,7 @@ private struct RecentlyOrderedSection: View {
     var body: some View {
         if !orders.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                SectionTitle(title: String(localized: "Recently Ordered"))
+                SectionTitle(title: String(localized: "Recently Ordered"), onSeeAll: onSeeAll)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 14) {
                         ForEach(orders) { order in
@@ -414,11 +457,19 @@ private struct RecentlyOrderedSection: View {
 
 private struct SectionTitle: View {
     let title: String
+    var onSeeAll: (() -> Void)? = nil
+
     var body: some View {
         HStack {
             Text(title).font(.title3.bold())
             Spacer()
-            Text("See all").font(.subheadline.weight(.semibold)).foregroundStyle(Color.pink)
+            if let onSeeAll {
+                Button(action: onSeeAll) {
+                    Text("See all").font(.subheadline.weight(.semibold)).foregroundStyle(Color.pink)
+                }
+            } else {
+                Text("See all").font(.subheadline.weight(.semibold)).foregroundStyle(Color.pink)
+            }
         }
     }
 }
@@ -446,4 +497,5 @@ private struct RemoteCardImage: View {
         .environmentObject(FavoritesManager())
         .environmentObject(Order())
         .environmentObject(NotificationsManager())
+        .environmentObject(DeliveryAddressStore())
 }

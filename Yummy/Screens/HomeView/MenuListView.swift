@@ -7,11 +7,26 @@ struct MenuListView: View {
     @EnvironmentObject private var favoritesManager: FavoritesManager
     @EnvironmentObject private var order: Order
     @EnvironmentObject private var notificationsManager: NotificationsManager
+    @EnvironmentObject private var deliveryAddressStore: DeliveryAddressStore
     @Environment(\.analytics) private var analytics
 
     @State private var heroIndex = 0
     @State private var selectedHome = "All"
     @State private var showingNotifications = false
+    @State private var showingLocationPicker = false
+    @State private var sort: DishSort = .popular
+
+    enum DishSort: String, CaseIterable, Identifiable {
+        case popular, priceLow, priceHigh
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .popular:   return String(localized: "Popular")
+            case .priceLow:  return String(localized: "Price: low to high")
+            case .priceHigh: return String(localized: "Price: high to low")
+            }
+        }
+    }
 
     init(networkManager: NetworkManagerProtocol) {
         self.networkManager = networkManager
@@ -28,18 +43,21 @@ struct MenuListView: View {
         Array(viewModel.foodItems.sorted { $0.rate > $1.rate }.prefix(5))
     }
 
-    private var restaurants: [FoodItem] {
-        var seen = Set<String>()
-        var result: [FoodItem] = []
-        for item in viewModel.foodItems.sorted(by: { $0.rate > $1.rate })
-        where seen.insert(item.restaurantName).inserted {
-            result.append(item)
-        }
-        return Array(result.prefix(8))
-    }
-
     private var recommended: [FoodItem] {
         Array(viewModel.foodItems.sorted { $0.rate > $1.rate }.prefix(10))
+    }
+
+    /// Полные списки для экранов «See all» соответствующих блоков.
+    private var recommendedAll: [FoodItem] { viewModel.foodItems.sorted { $0.rate > $1.rate } }
+    private var bestDealsAll: [FoodItem] { viewModel.foodItems.sorted { $0.price > $1.price } }
+
+    /// Полный список блюд для секции «All dishes» с учётом выбранной сортировки.
+    private var allDishes: [FoodItem] {
+        switch sort {
+        case .popular:   return viewModel.foodItems.sorted { $0.rate > $1.rate }
+        case .priceLow:  return viewModel.foodItems.sorted { $0.price < $1.price }
+        case .priceHigh: return viewModel.foodItems.sorted { $0.price > $1.price }
+        }
     }
 
     private var bestDeals: [FoodItem] {
@@ -50,14 +68,17 @@ struct MenuListView: View {
         ZStack {
             Color(.systemGroupedBackground).ignoresSafeArea()
 
-            VStack(spacing: 0) {
-                topBar
-                searchBar
-                if isSearching {
-                    searchResults
-                } else {
-                    homeContent
+            NavigationStack {
+                VStack(spacing: 0) {
+                    topBar
+                    searchBar
+                    if isSearching {
+                        searchResults
+                    } else {
+                        homeContent
+                    }
                 }
+                .toolbar(.hidden, for: .navigationBar)
             }
             .blur(radius: viewModel.isShowingDetail ? 20 : 0)
             .disabled(viewModel.isShowingDetail)
@@ -85,14 +106,23 @@ struct MenuListView: View {
 
     private var topBar: some View {
         HStack {
-            HStack(spacing: 6) {
-                Image(systemName: "location.fill").foregroundStyle(Color.pink)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Deliver to").font(.caption).foregroundStyle(.secondary)
-                    HStack(spacing: 4) {
-                        Text(viewModel.locationName).font(.subheadline.bold()).lineLimit(1)
-                        Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary)
+            Button { showingLocationPicker = true } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "location.fill").foregroundStyle(Color.pink)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Deliver to").font(.caption).foregroundStyle(.secondary)
+                        HStack(spacing: 4) {
+                            Text(deliveryAddressStore.current.isEmpty ? viewModel.locationName : deliveryAddressStore.current)
+                                .font(.subheadline.bold()).lineLimit(1)
+                            Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary)
+                        }
                     }
+                }
+            }
+            .buttonStyle(.plain)
+            .sheet(isPresented: $showingLocationPicker) {
+                LocationPickerView { _, address in
+                    deliveryAddressStore.addAndSelect(address)
                 }
             }
             Spacer()
@@ -112,14 +142,12 @@ struct MenuListView: View {
     private var searchBar: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField(String(localized: "Search for dishes, restaurants, cuisines..."), text: $viewModel.searchText)
+            TextField(String(localized: "Search for dishes"), text: $viewModel.searchText)
                 .autocorrectionDisabled()
             if isSearching {
                 Button { viewModel.searchText = "" } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                 }
-            } else {
-                Image(systemName: "slider.horizontal.3").foregroundStyle(.secondary)
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 13)
@@ -134,41 +162,77 @@ struct MenuListView: View {
             VStack(alignment: .leading, spacing: 22) {
                 heroBanner
                 categoryChips
-                section(title: String(localized: "Popular Restaurants")) {
-                    carousel(restaurants) { item in
-                        RestaurantCard(item: item, isFavorite: favoritesManager.isFavorite(item),
-                                       onToggleFavorite: { toggleFavorite(item) },
-                                       onTap: { open(item) })
-                    }
-                }
-                section(title: String(localized: "Recommended for you")) {
+                section(title: String(localized: "For you"), seeAll: recommendedAll) {
                     carousel(recommended) { item in
                         DishCard(item: item, isFavorite: favoritesManager.isFavorite(item),
                                  onToggleFavorite: { toggleFavorite(item) },
                                  onAdd: { addToCart(item) },
                                  onTap: { open(item) })
+                            .frame(width: 160)
                     }
                 }
-                section(title: String(localized: "Best deals near you")) {
+                section(title: String(localized: "Best deals near you"), seeAll: bestDealsAll) {
                     carousel(Array(bestDeals.enumerated()), id: \.element.id) { index, item in
                         DealCard(item: item, badge: Self.dealBadge(index), onTap: { open(item) })
                     }
                 }
+                allDishesSection
             }
             .padding(.bottom, 16)
         }
     }
 
     @ViewBuilder
-    private func section<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
+    private func section<Content: View>(title: String, seeAll dishes: [FoodItem], @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(title).font(.title3.bold())
                 Spacer()
-                Text("See all").font(.subheadline.weight(.semibold)).foregroundStyle(Color.pink)
+                NavigationLink {
+                    AllDishesListView(title: title, dishes: dishes)
+                } label: {
+                    Text("See all").font(.subheadline.weight(.semibold)).foregroundStyle(Color.pink)
+                }
             }
             .padding(.horizontal, 20)
             content()
+        }
+    }
+
+    // MARK: - All dishes (grid + sort)
+
+    private var allDishesSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("All dishes").font(.title3.bold())
+                Spacer()
+                Menu {
+                    Picker("Sort", selection: $sort) {
+                        ForEach(DishSort.allCases) { Text($0.title).tag($0) }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(sort.title).font(.subheadline.weight(.semibold))
+                        Image(systemName: "chevron.down").font(.caption2)
+                    }
+                    .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 20)
+
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                ForEach(allDishes) { item in
+                    DishCard(item: item,
+                             isFavorite: favoritesManager.isFavorite(item),
+                             onToggleFavorite: { toggleFavorite(item) },
+                             onAdd: { addToCart(item) },
+                             onTap: { open(item) })
+                }
+            }
+            .padding(.horizontal, 20)
+            // Меняя сортировку, пересобираем грид целиком (а не двигаем сотни ячеек
+            // одинаковой идентичности) — иначе move-diff большого списка вешает UI.
+            .id(sort)
         }
     }
 
@@ -317,12 +381,19 @@ struct MenuListView: View {
                                   onAdd: { addToCart(item) })
                         .contentShape(Rectangle())
                         .onTapGesture { open(item) }
-                        .onAppear { if index == viewModel.foodItems.count - 1 { viewModel.loadMore() } }
                     Divider().padding(.leading, 92)
                 }
             }
             .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 0)
         }
+        // Скрываем клавиатуру при скролле и при тапе по экрану.
+        .scrollDismissesKeyboard(.immediately)
+        .simultaneousGesture(TapGesture().onEnded { dismissKeyboard() })
+    }
+
+    private func dismissKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
     private func open(_ item: FoodItem) {
@@ -363,69 +434,12 @@ struct MenuListView: View {
 
 struct DealBadge { let text: String; let free: Bool }
 
-// MARK: - Restaurant card
+// MARK: - Dish card (recommended + all dishes grids)
 
-private struct RestaurantCard: View {
-    let item: FoodItem
-    let isFavorite: Bool
-    let onToggleFavorite: () -> Void
-    let onTap: () -> Void
-
-    private var priceLevel: String {
-        switch item.price {
-        case ..<8: return "$"
-        case ..<15: return "$$"
-        default: return "$$$"
-        }
-    }
-    private var reviews: Int { 120 + abs(item.id.hashValue) % 280 }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ZStack(alignment: .topTrailing) {
-                FoodItemRemoteImage(urlString: item.img)
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: 280, height: 150).clipped()
-                Button(action: onToggleFavorite) {
-                    Image(systemName: isFavorite ? "heart.fill" : "heart")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(isFavorite ? .red : .secondary)
-                        .padding(8).background(Circle().fill(Color(.systemBackground).opacity(0.92)))
-                }
-                .padding(10)
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                Text(item.restaurantName).font(.headline)
-                Text(item.country).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                HStack(spacing: 10) {
-                    Label("\(item.rate).0 (\(reviews))", systemImage: "star.fill")
-                        .font(.caption).foregroundStyle(.primary)
-                        .labelStyle(StarLabelStyle())
-                    Text(item.deliveryEstimate).font(.caption).foregroundStyle(.secondary)
-                    Text(priceLevel).font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            .padding(12)
-        }
-        .frame(width: 280)
-        .background(RoundedRectangle(cornerRadius: 18).fill(Color(.secondarySystemGroupedBackground)))
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onTap)
-    }
-}
-
-private struct StarLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 3) {
-            configuration.icon.foregroundStyle(.yellow)
-            configuration.title
-        }
-    }
-}
-
-// MARK: - Dish card (recommended)
-
-private struct DishCard: View {
+/// Большая вертикальная карточка блюда (секция «For you» и сетки «All dishes»).
+/// Ширина гибкая — в карусели задаётся снаружи через `.frame(width:)`, в сетке
+/// заполняет колонку.
+struct DishCard: View {
     let item: FoodItem
     let isFavorite: Bool
     let onToggleFavorite: () -> Void
@@ -437,7 +451,9 @@ private struct DishCard: View {
             ZStack(alignment: .topTrailing) {
                 FoodItemRemoteImage(urlString: item.img)
                     .aspectRatio(contentMode: .fill)
-                    .frame(width: 150, height: 120).clipped()
+                    .frame(height: 120)
+                    .frame(maxWidth: .infinity)
+                    .clipped()
                     .clipShape(RoundedRectangle(cornerRadius: 14))
                 Button(action: onToggleFavorite) {
                     Image(systemName: isFavorite ? "heart.fill" : "heart")
@@ -445,6 +461,7 @@ private struct DishCard: View {
                         .foregroundStyle(isFavorite ? .red : .secondary)
                         .padding(7).background(Circle().fill(Color(.systemBackground).opacity(0.92)))
                 }
+                .buttonStyle(.plain)
                 .padding(8)
             }
             Text(item.name).font(.subheadline.bold()).lineLimit(1)
@@ -459,7 +476,7 @@ private struct DishCard: View {
                 }
             }
         }
-        .frame(width: 150)
+        .frame(maxWidth: .infinity)
         .padding(8)
         .background(RoundedRectangle(cornerRadius: 18).fill(Color(.secondarySystemGroupedBackground)))
         .contentShape(Rectangle())
@@ -522,6 +539,7 @@ private struct FoodSearchRow: View {
                 Image(systemName: isFavorite ? "heart.fill" : "heart")
                     .foregroundStyle(isFavorite ? .red : .secondary)
             }
+            .buttonStyle(.plain)
             Button(action: onAdd) {
                 Image(systemName: "plus")
                     .font(.system(size: 13, weight: .bold)).foregroundStyle(Color.pink)
@@ -537,4 +555,5 @@ private struct FoodSearchRow: View {
         .environmentObject(FavoritesManager())
         .environmentObject(Order())
         .environmentObject(NotificationsManager())
+        .environmentObject(DeliveryAddressStore())
 }
