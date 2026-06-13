@@ -24,6 +24,11 @@ final class Order: ObservableObject {
         items.removeAll { $0.id == foodItem.id }
     }
 
+    /// Сколько единиц блюда сейчас в корзине (для счётчика на карточках).
+    func quantity(of foodItem: FoodItem) -> Int {
+        items.reduce(0) { $0 + ($1.id == foodItem.id ? 1 : 0) }
+    }
+
     /// Позиции корзины со сгруппированным количеством, в порядке первого добавления.
     var lines: [(item: FoodItem, quantity: Int)] {
         var order: [String] = []

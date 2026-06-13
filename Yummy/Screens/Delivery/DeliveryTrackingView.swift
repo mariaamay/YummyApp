@@ -5,14 +5,16 @@ import MapKit
 struct DeliveryTrackingView: View {
     
     let order: TrackedOrder
-    
+
     @StateObject private var viewModel: DeliveryTrackingViewModel
     @State private var detent: PresentationDetent = .medium
     @Environment(\.dismiss) private var dismiss
-    
-    init(order: TrackedOrder) {
+
+    init(order: TrackedOrder, deliveryAddress: String = "") {
         self.order = order
-        self._viewModel = StateObject(wrappedValue: DeliveryTrackingViewModel(order: order))
+        self._viewModel = StateObject(
+            wrappedValue: DeliveryTrackingViewModel(order: order, deliveryAddress: deliveryAddress)
+        )
     }
     
     var body: some View {

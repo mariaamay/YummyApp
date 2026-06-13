@@ -3,25 +3,32 @@ import MapKit
 /// Обёртка над MapKit для экрана доставки: поиск ресторана, маршрут, геокодинг.
 struct DeliveryMapService {
 
-    /// Ближайший ресторан рядом с точкой через `MKLocalSearch` (без ключа).
-    func nearestRestaurant(around coordinate: CLLocationCoordinate2D) async -> CLLocationCoordinate2D? {
+    /// Ближайшие рестораны рядом с точкой, отсортированные по расстоянию (ближайший — первый).
+    func nearestRestaurants(around coordinate: CLLocationCoordinate2D, limit: Int = 5) async -> [CLLocationCoordinate2D] {
         let request = MKLocalSearch.Request()
         request.naturalLanguageQuery = "restaurants"
         request.region = MKCoordinateRegion(
             center: coordinate,
-            latitudinalMeters: 3000,
-            longitudinalMeters: 3000
+            latitudinalMeters: 4000,
+            longitudinalMeters: 4000
         )
 
-        guard let response = try? await MKLocalSearch(request: request).start() else { return nil }
+        guard let response = try? await MKLocalSearch(request: request).start() else { return [] }
 
         let here = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
         return response.mapItems
-            .min { lhs, rhs in
-                lhs.placemark.location.map { here.distance(from: $0) } ?? .greatestFiniteMagnitude
-                    < (rhs.placemark.location.map { here.distance(from: $0) } ?? .greatestFiniteMagnitude)
-            }?
-            .placemark.coordinate
+            .compactMap { item -> (CLLocationCoordinate2D, CLLocationDistance)? in
+                guard let location = item.placemark.location else { return nil }
+                return (item.placemark.coordinate, here.distance(from: location))
+            }
+            .sorted { $0.1 < $1.1 }
+            .prefix(limit)
+            .map { $0.0 }
+    }
+
+    /// Ближайший ресторан рядом с точкой через `MKLocalSearch` (без ключа).
+    func nearestRestaurant(around coordinate: CLLocationCoordinate2D) async -> CLLocationCoordinate2D? {
+        await nearestRestaurants(around: coordinate, limit: 1).first
     }
 
     /// Маршрут между двумя точками для авто.

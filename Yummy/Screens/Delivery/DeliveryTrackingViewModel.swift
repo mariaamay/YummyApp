@@ -13,11 +13,14 @@ final class DeliveryTrackingViewModel: ObservableObject {
     @Published var routeCoordinates: [CLLocationCoordinate2D] = []
     @Published var progress: Double = 0
     @Published private(set) var isDelivered = false
+    /// Пока маршрут не построен — не показываем оценку времени
+    @Published private(set) var isCalculating = true
 
     let courierName = String(localized: "Alex")
 
     /// Надпись на шторке.
     var etaText: String {
+        if isCalculating { return String(localized: "Calculating delivery time…") }
         if isDelivered { return String(localized: "Your order has been delivered 🎉") }
         let minutes = max(1, Int(ceil(Double(totalMinutes) * (1 - progress))))
         return String(localized: "Arriving in \(minutes) min")
@@ -26,6 +29,8 @@ final class DeliveryTrackingViewModel: ObservableObject {
     // MARK: - Private
 
     private let order: TrackedOrder
+    /// Адрес доставки, выставленный пользователем в Home. Пусто — берём геолокацию.
+    private let deliveryAddress: String
     private let locationService = LocationService()
     private let mapService = DeliveryMapService()
 
@@ -37,8 +42,9 @@ final class DeliveryTrackingViewModel: ObservableObject {
     private var segmentDistances: [CLLocationDistance] = []
     private var totalDistance: CLLocationDistance = 0
 
-    init(order: TrackedOrder) {
+    init(order: TrackedOrder, deliveryAddress: String = "") {
         self.order = order
+        self.deliveryAddress = deliveryAddress
     }
 
     // MARK: - Flow
@@ -47,11 +53,10 @@ final class DeliveryTrackingViewModel: ObservableObject {
         let deliveryPoint = await resolveDeliveryPoint()
         destination = deliveryPoint
 
-        let restaurantPoint = await mapService.nearestRestaurant(around: deliveryPoint)
-            ?? offset(deliveryPoint, byMeters: 1500)
+        let (restaurantPoint, route) = await resolveRestaurantAndRoute(to: deliveryPoint)
         restaurant = restaurantPoint
 
-        if let route = await mapService.route(from: restaurantPoint, to: deliveryPoint) {
+        if let route {
             routeCoordinates = route.polyline.coordinates
             totalMinutes = max(1, Int(ceil(route.expectedTravelTime / 60)))
         } else {
@@ -62,11 +67,33 @@ final class DeliveryTrackingViewModel: ObservableObject {
         precomputeDistances()
         courier = routeCoordinates.first
         cameraPosition = .region(region(fitting: routeCoordinates))
+        isCalculating = false
 
         await animateCourier()
     }
 
+    /// Берём ближайший ресторан, до которого реально строится автомаршрут — иначе
+    /// курьер «летел» бы по прямой через воду. Если ни один не маршрутизуется,
+    /// подставляем точку рядом с адресом.
+    private func resolveRestaurantAndRoute(
+        to deliveryPoint: CLLocationCoordinate2D
+    ) async -> (CLLocationCoordinate2D, MKRoute?) {
+        let candidates = await mapService.nearestRestaurants(around: deliveryPoint, limit: 5)
+        for candidate in candidates {
+            if let route = await mapService.route(from: candidate, to: deliveryPoint) {
+                return (candidate, route)
+            }
+        }
+        // Фолбэк: ближайший без маршрута или синтетическая точка в ~900 м.
+        let fallback = candidates.first ?? offset(deliveryPoint, byMeters: 900)
+        return (fallback, await mapService.route(from: fallback, to: deliveryPoint))
+    }
+
     private func resolveDeliveryPoint() async -> CLLocationCoordinate2D {
+        let address = deliveryAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !address.isEmpty, let geocoded = await mapService.geocode(address) {
+            return geocoded
+        }
         if let live = await locationService.currentLocation() { return live }
         return defaultCoordinate
     }

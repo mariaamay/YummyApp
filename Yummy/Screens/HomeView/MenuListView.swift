@@ -165,8 +165,10 @@ struct MenuListView: View {
                 section(title: String(localized: "For you"), seeAll: recommendedAll) {
                     carousel(recommended) { item in
                         DishCard(item: item, isFavorite: favoritesManager.isFavorite(item),
+                                 quantity: order.quantity(of: item),
                                  onToggleFavorite: { toggleFavorite(item) },
                                  onAdd: { addToCart(item) },
+                                 onRemove: { removeFromCart(item) },
                                  onTap: { open(item) })
                             .frame(width: 160)
                     }
@@ -224,8 +226,10 @@ struct MenuListView: View {
                 ForEach(allDishes) { item in
                     DishCard(item: item,
                              isFavorite: favoritesManager.isFavorite(item),
+                             quantity: order.quantity(of: item),
                              onToggleFavorite: { toggleFavorite(item) },
                              onAdd: { addToCart(item) },
+                             onRemove: { removeFromCart(item) },
                              onTap: { open(item) })
                 }
             }
@@ -369,6 +373,11 @@ struct MenuListView: View {
         analytics.log(.addToCart(item, source: "home"))
     }
 
+    private func removeFromCart(_ item: FoodItem) {
+        order.removeOne(item)
+        analytics.log(.orderItemRemoved(item))
+    }
+
     // MARK: - Search results
 
     private var searchResults: some View {
@@ -377,8 +386,10 @@ struct MenuListView: View {
                 ForEach(Array(viewModel.foodItems.enumerated()), id: \.element.id) { index, item in
                     FoodSearchRow(item: item,
                                   isFavorite: favoritesManager.isFavorite(item),
+                                  quantity: order.quantity(of: item),
                                   onToggleFavorite: { toggleFavorite(item) },
-                                  onAdd: { addToCart(item) })
+                                  onAdd: { addToCart(item) },
+                                  onRemove: { removeFromCart(item) })
                         .contentShape(Rectangle())
                         .onTapGesture { open(item) }
                     Divider().padding(.leading, 92)
@@ -442,8 +453,10 @@ struct DealBadge { let text: String; let free: Bool }
 struct DishCard: View {
     let item: FoodItem
     let isFavorite: Bool
+    var quantity: Int = 0
     let onToggleFavorite: () -> Void
     let onAdd: () -> Void
+    var onRemove: () -> Void = {}
     let onTap: () -> Void
 
     var body: some View {
@@ -455,6 +468,7 @@ struct DishCard: View {
                     .frame(maxWidth: .infinity)
                     .clipped()
                     .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .overlay { CartImageOverlay(quantity: quantity, cornerRadius: 14) }
                 Button(action: onToggleFavorite) {
                     Image(systemName: isFavorite ? "heart.fill" : "heart")
                         .font(.system(size: 12, weight: .semibold))
@@ -469,11 +483,7 @@ struct DishCard: View {
             HStack {
                 Text(String(format: "$ %.0f", item.price)).font(.subheadline.weight(.heavy))
                 Spacer()
-                Button(action: onAdd) {
-                    Image(systemName: "plus")
-                        .font(.system(size: 13, weight: .bold)).foregroundStyle(Color.pink)
-                        .padding(7).background(Circle().fill(Color.pink.opacity(0.15)))
-                }
+                AddStepper(quantity: quantity, onAdd: onAdd, onRemove: onRemove)
             }
         }
         .frame(maxWidth: .infinity)
@@ -481,6 +491,62 @@ struct DishCard: View {
         .background(RoundedRectangle(cornerRadius: 18).fill(Color(.secondarySystemGroupedBackground)))
         .contentShape(Rectangle())
         .onTapGesture(perform: onTap)
+    }
+}
+
+// MARK: - Add / remove controls
+
+/// Кнопка «+», из которой при наличии позиции в корзине «выезжает» «−» со счётчиком.
+struct AddStepper: View {
+    let quantity: Int
+    let onAdd: () -> Void
+    var onRemove: () -> Void = {}
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if quantity > 0 {
+                Button(action: onRemove) {
+                    Image(systemName: "minus")
+                        .font(.system(size: 13, weight: .bold)).foregroundStyle(Color.pink)
+                        .frame(width: 30, height: 30)
+                }
+                .buttonStyle(.plain)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+
+                Text("\(quantity)")
+                    .font(.subheadline.bold()).foregroundStyle(Color.pink)
+                    .frame(minWidth: 18)
+                    .transition(.opacity)
+            }
+            Button(action: onAdd) {
+                Image(systemName: "plus")
+                    .font(.system(size: 13, weight: .bold)).foregroundStyle(Color.pink)
+                    .frame(width: 30, height: 30)
+            }
+            .buttonStyle(.plain)
+        }
+        .background(Capsule().fill(Color.pink.opacity(0.15)))
+        .animation(.spring(response: 0.32, dampingFraction: 0.72), value: quantity)
+    }
+}
+
+/// Затемнение картинки блюда со счётчиком, когда оно уже в корзине.
+struct CartImageOverlay: View {
+    let quantity: Int
+    var cornerRadius: CGFloat = 14
+
+    var body: some View {
+        if quantity > 0 {
+            RoundedRectangle(cornerRadius: cornerRadius)
+                .fill(.black.opacity(0.42))
+                .overlay {
+                    Text("\(quantity)")
+                        .font(.title2.bold().monospacedDigit())
+                        .foregroundStyle(.white)
+                }
+                .transition(.opacity)
+                .animation(.easeInOut(duration: 0.2), value: quantity)
+        }
     }
 }
 
@@ -520,8 +586,10 @@ private struct DealCard: View {
 private struct FoodSearchRow: View {
     let item: FoodItem
     let isFavorite: Bool
+    var quantity: Int = 0
     let onToggleFavorite: () -> Void
     let onAdd: () -> Void
+    var onRemove: () -> Void = {}
 
     var body: some View {
         HStack(spacing: 12) {
@@ -529,6 +597,7 @@ private struct FoodSearchRow: View {
                 .aspectRatio(contentMode: .fill)
                 .frame(width: 64, height: 64)
                 .clipShape(RoundedRectangle(cornerRadius: 14))
+                .overlay { CartImageOverlay(quantity: quantity, cornerRadius: 14) }
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.name).font(.subheadline.bold()).lineLimit(1)
                 Text(item.restaurantName).font(.caption).foregroundStyle(.secondary)
@@ -540,11 +609,7 @@ private struct FoodSearchRow: View {
                     .foregroundStyle(isFavorite ? .red : .secondary)
             }
             .buttonStyle(.plain)
-            Button(action: onAdd) {
-                Image(systemName: "plus")
-                    .font(.system(size: 13, weight: .bold)).foregroundStyle(Color.pink)
-                    .padding(7).background(Circle().fill(Color.pink.opacity(0.15)))
-            }
+            AddStepper(quantity: quantity, onAdd: onAdd, onRemove: onRemove)
         }
         .padding(.horizontal, 20).padding(.vertical, 10)
     }

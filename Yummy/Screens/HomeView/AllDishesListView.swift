@@ -27,8 +27,10 @@ struct AllDishesListView: View {
                         DishCard(
                             item: item,
                             isFavorite: favoritesManager.isFavorite(item),
+                            quantity: order.quantity(of: item),
                             onToggleFavorite: { toggleFavorite(item) },
                             onAdd: { addToCart(item) },
+                            onRemove: { removeFromCart(item) },
                             onTap: { open(item) }
                         )
                     }
@@ -57,6 +59,11 @@ struct AllDishesListView: View {
     private func addToCart(_ item: FoodItem) {
         order.add(item)
         analytics.log(.addToCart(item, source: "all_dishes"))
+    }
+
+    private func removeFromCart(_ item: FoodItem) {
+        order.removeOne(item)
+        analytics.log(.orderItemRemoved(item))
     }
 
     private func open(_ item: FoodItem) {

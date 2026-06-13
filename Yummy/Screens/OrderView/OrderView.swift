@@ -7,10 +7,10 @@ struct OrderView: View {
     @EnvironmentObject var order: Order
     @EnvironmentObject var orderHistory: OrderHistoryManager
     @EnvironmentObject var favoritesManager: FavoritesManager
+    @EnvironmentObject var deliveryAddressStore: DeliveryAddressStore
     @Environment(\.analytics) private var analytics
 
     @State private var trackedOrder: TrackedOrder?
-    @State private var isEditing = false
     @State private var showingNote = false
     @State private var note = ""
 
@@ -62,7 +62,7 @@ struct OrderView: View {
             }
         }
         .sheet(item: $trackedOrder) { tracked in
-            DeliveryTrackingView(order: tracked)
+            DeliveryTrackingView(order: tracked, deliveryAddress: deliveryAddressStore.current)
         }
         .sheet(isPresented: $showingNote) { noteSheet }
     }
@@ -88,26 +88,12 @@ struct OrderView: View {
     // MARK: - Header
 
     private var header: some View {
-        ZStack {
-            VStack(spacing: 2) {
-                Text("Your Cart").font(.title2.bold())
-                Text(String(localized: "\(order.items.count) items"))
-                    .font(.subheadline).foregroundStyle(.secondary)
-            }
-            HStack {
-                Spacer()
-                if !order.items.isEmpty {
-                    Button { isEditing.toggle() } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "pencil")
-                            Text(isEditing ? "Done" : "Edit")
-                        }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.pink)
-                    }
-                }
-            }
+        VStack(spacing: 2) {
+            Text("Your Cart").font(.title2.bold())
+            Text(String(localized: "\(order.items.count) items"))
+                .font(.subheadline).foregroundStyle(.secondary)
         }
+        .frame(maxWidth: .infinity)
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .background(Color(.systemGroupedBackground))
@@ -148,7 +134,6 @@ struct OrderView: View {
                 Text(String(format: "/ $%.2f", freeDeliveryThreshold))
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
         }
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 18).fill(Color.pink.opacity(0.08)))
@@ -159,23 +144,24 @@ struct OrderView: View {
     private var cartItems: some View {
         VStack(spacing: 0) {
             ForEach(Array(order.lines.enumerated()), id: \.element.item.id) { index, line in
-                CartItemRow(
-                    item: line.item,
-                    quantity: line.quantity,
-                    isEditing: isEditing,
-                    isFavorite: favoritesManager.isFavorite(line.item),
-                    onToggleFavorite: { favoritesManager.toggle(line.item) },
-                    onIncrement: { order.add(line.item) },
-                    onDecrement: {
-                        if line.quantity > 1 { order.removeOne(line.item) }
-                        else { order.removeAll(of: line.item) }
-                        analytics.log(.orderItemRemoved(line.item))
-                    },
-                    onRemove: {
-                        order.removeAll(of: line.item)
-                        analytics.log(.orderItemRemoved(line.item))
-                    }
-                )
+                SwipeToDeleteRow {
+                    order.removeAll(of: line.item)
+                    analytics.log(.orderItemRemoved(line.item))
+                } content: {
+                    CartItemRow(
+                        item: line.item,
+                        quantity: line.quantity,
+                        isFavorite: favoritesManager.isFavorite(line.item),
+                        onToggleFavorite: { favoritesManager.toggle(line.item) },
+                        onIncrement: { order.add(line.item) },
+                        onDecrement: {
+                            if line.quantity > 1 { order.removeOne(line.item) }
+                            else { order.removeAll(of: line.item) }
+                            analytics.log(.orderItemRemoved(line.item))
+                        }
+                    )
+                    .background(Color(.secondarySystemGroupedBackground))
+                }
                 if index < order.lines.count - 1 {
                     Divider().padding(.leading, 92)
                 }
@@ -183,6 +169,7 @@ struct OrderView: View {
         }
         .padding(.vertical, 6)
         .background(RoundedRectangle(cornerRadius: 18).fill(Color(.secondarySystemGroupedBackground)))
+        .clipShape(RoundedRectangle(cornerRadius: 18))
     }
 
     // MARK: - Note
@@ -321,17 +308,59 @@ struct OrderView: View {
     }
 }
 
+// MARK: - Swipe-to-delete
+
+/// Оборачивает строку: свайп влево открывает красную кнопку удаления.
+private struct SwipeToDeleteRow<Content: View>: View {
+    let onDelete: () -> Void
+    @ViewBuilder let content: Content
+
+    @State private var offset: CGFloat = 0
+    private let actionWidth: CGFloat = 84
+
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            Button(role: .destructive) {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { offset = 0 }
+                onDelete()
+            } label: {
+                Image(systemName: "trash.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: actionWidth)
+                    .frame(maxHeight: .infinity)
+                    .background(Color.red)
+            }
+
+            content
+                .offset(x: offset)
+                .gesture(drag)
+        }
+    }
+
+    private var drag: some Gesture {
+        DragGesture(minimumDistance: 12)
+            .onChanged { value in
+                let dx = value.translation.width
+                offset = dx < 0 ? max(dx, -actionWidth) : min(0, -actionWidth + dx)
+            }
+            .onEnded { value in
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                    offset = value.translation.width < -actionWidth * 0.5 ? -actionWidth : 0
+                }
+            }
+    }
+}
+
 // MARK: - Cart row
 
 private struct CartItemRow: View {
     let item: FoodItem
     let quantity: Int
-    let isEditing: Bool
     let isFavorite: Bool
     let onToggleFavorite: () -> Void
     let onIncrement: () -> Void
     let onDecrement: () -> Void
-    let onRemove: () -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -358,20 +387,7 @@ private struct CartItemRow: View {
 
             Spacer(minLength: 4)
 
-            VStack(alignment: .trailing, spacing: 14) {
-                if isEditing {
-                    Button(action: onRemove) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(.secondary)
-                            .padding(6)
-                            .background(Circle().fill(Color(.systemGray5)))
-                    }
-                } else {
-                    Spacer().frame(height: 1)
-                }
-                stepper
-            }
+            stepper
         }
         .padding(12)
     }
@@ -428,4 +444,5 @@ private struct SuggestionCard: View {
         .environmentObject(Order())
         .environmentObject(OrderHistoryManager())
         .environmentObject(FavoritesManager())
+        .environmentObject(DeliveryAddressStore())
 }

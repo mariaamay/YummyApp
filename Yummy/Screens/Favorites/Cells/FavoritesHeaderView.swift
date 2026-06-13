@@ -88,7 +88,30 @@ final class FavoritesHeaderView: UICollectionReusableView {
         ]))
         titleLabel.attributedText = title
         pointsBadge.text = "  ★ \(points)  "
+        updateAvatar()
         updateSelection(selectedTab)
+    }
+
+    /// Показывает фото профиля (из `@AppStorage("profilePhoto")`), иначе — SF-символ.
+    private func updateAvatar() {
+        if let data = UserDefaults.standard.data(forKey: "profilePhoto"),
+           let image = UIImage(data: data) {
+            avatarButton.setImage(image.withRenderingMode(.alwaysOriginal), for: .normal)
+            avatarButton.imageView?.contentMode = .scaleAspectFill
+            avatarButton.contentHorizontalAlignment = .fill
+            avatarButton.contentVerticalAlignment = .fill
+            avatarButton.layer.cornerRadius = 30
+            avatarButton.clipsToBounds = true
+        } else {
+            avatarButton.setImage(
+                UIImage(systemName: "person.crop.circle.fill",
+                        withConfiguration: UIImage.SymbolConfiguration(pointSize: 54)),
+                for: .normal
+            )
+            avatarButton.imageView?.contentMode = .center
+            avatarButton.layer.cornerRadius = 0
+            avatarButton.clipsToBounds = false
+        }
     }
 
     private func configureLayout() {
