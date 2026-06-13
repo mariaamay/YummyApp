@@ -1,6 +1,7 @@
 import UIKit
 import SwiftUI
 
+@MainActor
 protocol Coordinator: AnyObject {
     var navigationController: UINavigationController { get }
     func start()
@@ -8,7 +9,8 @@ protocol Coordinator: AnyObject {
 
 /// Координатор фичи «Избранное». Владеет навигацией, создаёт VC + VM
 /// и инжектит зависимости (общие сторы).
-final class FavoritesCoordinator: Coordinator, FavoritesNavigating {
+@MainActor
+final class FavoritesCoordinator: Coordinator, FavoritesOutput {
 
     let navigationController: UINavigationController
 
@@ -21,7 +23,7 @@ final class FavoritesCoordinator: Coordinator, FavoritesNavigating {
     private let analytics: AnalyticsService
     private let deliveryAddressStore: DeliveryAddressStore
 
-    init(navigationController: UINavigationController = UINavigationController(),
+    init(navigationController: UINavigationController,
          favoritesManager: FavoritesManager,
          orderHistory: OrderHistoryManager,
          order: Order,
@@ -54,10 +56,10 @@ final class FavoritesCoordinator: Coordinator, FavoritesNavigating {
         navigationController.setViewControllers([root], animated: false)
     }
 
-    // MARK: - FavoritesNavigating
+    // MARK: - FavoritesOutput
 
     func showProfile() {
-        var account = AccountView()
+        var account = AccountView(analytics: analytics)
         // «See all» в разделе My Orders → возврат на Favorites во вкладку Past Orders.
         account.onSeeAllOrders = { [weak self] in
             guard let self else { return }
@@ -70,7 +72,6 @@ final class FavoritesCoordinator: Coordinator, FavoritesNavigating {
             .environmentObject(order)
             .environmentObject(notificationsManager)
             .environmentObject(deliveryAddressStore)
-            .environment(\.analytics, analytics)
         // Пуш справа-налево (navigation), а не модальный боттомшит.
         let hosting = NavBarVisibleHostingController(rootView: profile)
         hosting.navigationItem.largeTitleDisplayMode = .never
@@ -94,11 +95,10 @@ final class FavoritesCoordinator: Coordinator, FavoritesNavigating {
         let detail = ZStack {
             Color.black.opacity(0.35).ignoresSafeArea()
                 .onTapGesture { isShowing.wrappedValue = false }
-            FoodItemDetailView(foodItem: item, isShowingDetail: isShowing)
+            FoodItemDetailView(foodItem: item, analytics: analytics, isShowingDetail: isShowing)
         }
         .environmentObject(favoritesManager)
         .environmentObject(order)
-        .environment(\.analytics, analytics)
 
         hosting.rootView = AnyView(detail)
         navigationController.present(hosting, animated: true)
@@ -112,10 +112,9 @@ final class FavoritesCoordinator: Coordinator, FavoritesNavigating {
     }
 
     func showDishes(title: String, items: [FoodItem]) {
-        let grid = AllDishesListView(title: title, dishes: items)
+        let grid = AllDishesListView(title: title, dishes: items, analytics: analytics)
             .environmentObject(favoritesManager)
             .environmentObject(order)
-            .environment(\.analytics, analytics)
         let hosting = NavBarVisibleHostingController(rootView: grid)
         // Заголовок и inline-режим задаём прямо на UIKit-навбаре (SwiftUI-мост ненадёжен при push из UIKit).
         hosting.title = title

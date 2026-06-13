@@ -2,10 +2,30 @@ import SwiftUI
 
 @MainActor final class MenuListViewModel: ObservableObject {
 
+    /// Сортировка блока «All dishes».
+    enum DishSort: String, CaseIterable, Identifiable {
+        case popular, priceLow, priceHigh
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .popular:   return String(localized: "Popular")
+            case .priceLow:  return String(localized: "Price: low to high")
+            case .priceHigh: return String(localized: "Price: high to low")
+            }
+        }
+    }
+
     private let networkManager: NetworkManagerProtocol
+    private let analytics: AnalyticsService
 
     private let locationService = LocationService()
     private let mapService = DeliveryMapService()
+
+    /// Категории по умолчанию для чипа «All».
+    private static let defaultCategories: [MenuCategory] = [.burgers, .pizzas, .friedChicken, .desserts]
+
+    /// Выбранный чип категории в шапке Home.
+    @Published var selectedHome = "All"
 
     /// Геокодированный адрес устройства — фолбэк, когда вручную адрес не выбран
     /// (выбранный адрес хранит `DeliveryAddressStore`).
@@ -34,8 +54,77 @@ import SwiftUI
         }
     }
 
-    init(networkManager: NetworkManagerProtocol) {
+    /// Выбранная сортировка секции «All dishes».
+    @Published var sort: DishSort = .popular
+
+    init(networkManager: NetworkManagerProtocol, analytics: AnalyticsService) {
         self.networkManager = networkManager
+        self.analytics = analytics
+    }
+
+    // MARK: - Actions
+
+    /// Выбор категории в шапке: сбрасывает поиск и перезагружает выбранные категории.
+    func selectCategory(title: String, categories: [MenuCategory]?) {
+        selectedHome = title
+        searchText = ""
+        selectedCategories = Set(categories ?? Self.defaultCategories)
+        analytics.log(.categorySelected(title: title))
+    }
+
+    func toggleFavorite(_ item: FoodItem, favoritesManager: FavoritesManager) {
+        let wasFavorite = favoritesManager.isFavorite(item)
+        favoritesManager.toggle(item)
+        analytics.log(wasFavorite ? .itemUnfavorited(item, source: "home")
+                                  : .itemFavorited(item, source: "home"))
+    }
+
+    func addToCart(_ item: FoodItem, order: Order) {
+        order.add(item)
+        analytics.log(.addToCart(item, source: "home"))
+    }
+
+    func removeFromCart(_ item: FoodItem, order: Order) {
+        order.removeOne(item)
+        analytics.log(.orderItemRemoved(item))
+    }
+
+    /// Открывает детальный экран блюда.
+    func open(_ item: FoodItem) {
+        selectedFoodItem = item
+        isShowingDetail = true
+        analytics.log(.viewItem(item))
+    }
+
+    // MARK: - Derived content
+
+    var isSearching: Bool {
+        !searchText.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    var heroItems: [FoodItem] {
+        Array(foodItems.sorted { $0.rate > $1.rate }.prefix(5))
+    }
+
+    var recommended: [FoodItem] {
+        Array(foodItems.sorted { $0.rate > $1.rate }.prefix(10))
+    }
+
+    /// Полные списки для экранов «See all» соответствующих блоков.
+    var recommendedAll: [FoodItem] { foodItems.sorted { $0.rate > $1.rate } }
+    var bestDealsAll: [FoodItem] { foodItems.sorted { $0.price > $1.price } }
+
+    var bestDeals: [FoodItem] {
+        Array(foodItems.sorted { $0.price > $1.price }.prefix(8))
+    }
+
+    /// Полный список блюд для секции «All dishes» с учётом выбранной сортировки.
+    var allDishes: [FoodItem] {
+        switch sort {
+        case .popular:   return foodItems.sorted { $0.rate > $1.rate }
+        case .priceLow:  return foodItems.sorted { $0.price < $1.price }
+        case .priceHigh: return foodItems.sorted { $0.price > $1.price }
+        }
     }
 
     /// Единая загрузка: параллельно тянем только выбранные категории через `TaskGroup`.

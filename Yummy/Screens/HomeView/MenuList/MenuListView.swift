@@ -1,78 +1,34 @@
 import SwiftUI
 
 struct MenuListView: View {
-
+    
     let networkManager: NetworkManagerProtocol
+    let analytics: AnalyticsService
     @StateObject private var viewModel: MenuListViewModel
     @EnvironmentObject private var favoritesManager: FavoritesManager
     @EnvironmentObject private var order: Order
     @EnvironmentObject private var notificationsManager: NotificationsManager
     @EnvironmentObject private var deliveryAddressStore: DeliveryAddressStore
-    @Environment(\.analytics) private var analytics
-
+    
     @State private var heroIndex = 0
-    @State private var selectedHome = "All"
     @State private var showingNotifications = false
     @State private var showingLocationPicker = false
-    @State private var sort: DishSort = .popular
 
-    enum DishSort: String, CaseIterable, Identifiable {
-        case popular, priceLow, priceHigh
-        var id: String { rawValue }
-        var title: String {
-            switch self {
-            case .popular:   return String(localized: "Popular")
-            case .priceLow:  return String(localized: "Price: low to high")
-            case .priceHigh: return String(localized: "Price: high to low")
-            }
-        }
-    }
-
-    init(networkManager: NetworkManagerProtocol) {
+    init(networkManager: NetworkManagerProtocol, analytics: AnalyticsService) {
         self.networkManager = networkManager
-        _viewModel = StateObject(wrappedValue: MenuListViewModel(networkManager: networkManager))
+        self.analytics = analytics
+        _viewModel = StateObject(wrappedValue: MenuListViewModel(networkManager: networkManager, analytics: analytics))
     }
-
-    private var isSearching: Bool {
-        !viewModel.searchText.trimmingCharacters(in: .whitespaces).isEmpty
-    }
-
-    // MARK: Derived content
-
-    private var heroItems: [FoodItem] {
-        Array(viewModel.foodItems.sorted { $0.rate > $1.rate }.prefix(5))
-    }
-
-    private var recommended: [FoodItem] {
-        Array(viewModel.foodItems.sorted { $0.rate > $1.rate }.prefix(10))
-    }
-
-    /// Полные списки для экранов «See all» соответствующих блоков.
-    private var recommendedAll: [FoodItem] { viewModel.foodItems.sorted { $0.rate > $1.rate } }
-    private var bestDealsAll: [FoodItem] { viewModel.foodItems.sorted { $0.price > $1.price } }
-
-    /// Полный список блюд для секции «All dishes» с учётом выбранной сортировки.
-    private var allDishes: [FoodItem] {
-        switch sort {
-        case .popular:   return viewModel.foodItems.sorted { $0.rate > $1.rate }
-        case .priceLow:  return viewModel.foodItems.sorted { $0.price < $1.price }
-        case .priceHigh: return viewModel.foodItems.sorted { $0.price > $1.price }
-        }
-    }
-
-    private var bestDeals: [FoodItem] {
-        Array(viewModel.foodItems.sorted { $0.price > $1.price }.prefix(8))
-    }
-
+    
     var body: some View {
         ZStack {
             Color(.systemGroupedBackground).ignoresSafeArea()
-
+            
             NavigationStack {
                 VStack(spacing: 0) {
                     topBar
                     searchBar
-                    if isSearching {
+                    if viewModel.isSearching {
                         searchResults
                     } else {
                         homeContent
@@ -82,9 +38,9 @@ struct MenuListView: View {
             }
             .blur(radius: viewModel.isShowingDetail ? 20 : 0)
             .disabled(viewModel.isShowingDetail)
-
+            
             if viewModel.isShowingDetail, let item = viewModel.selectedFoodItem {
-                FoodItemDetailView(foodItem: item, isShowingDetail: $viewModel.isShowingDetail)
+                FoodItemDetailView(foodItem: item, analytics: analytics, isShowingDetail: $viewModel.isShowingDetail)
             }
             if viewModel.isLoading && viewModel.foodItems.isEmpty {
                 LoadingView()
@@ -101,9 +57,9 @@ struct MenuListView: View {
             Alert(title: alertItem.title, message: alertItem.message, dismissButton: alertItem.dismissButton)
         }
     }
+}
 
-    // MARK: - Top bar
-
+extension MenuListView {
     private var topBar: some View {
         HStack {
             Button { showingLocationPicker = true } label: {
@@ -136,7 +92,7 @@ struct MenuListView: View {
             }
         }
         .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 10)
-        .sheet(isPresented: $showingNotifications) { NotificationsView() }
+        .sheet(isPresented: $showingNotifications) { NotificationsView(analytics: analytics) }
     }
 
     private var searchBar: some View {
@@ -144,7 +100,7 @@ struct MenuListView: View {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
             TextField(String(localized: "Search for dishes"), text: $viewModel.searchText)
                 .autocorrectionDisabled()
-            if isSearching {
+            if viewModel.isSearching {
                 Button { viewModel.searchText = "" } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                 }
@@ -162,20 +118,20 @@ struct MenuListView: View {
             VStack(alignment: .leading, spacing: 22) {
                 heroBanner
                 categoryChips
-                section(title: String(localized: "For you"), seeAll: recommendedAll) {
-                    carousel(recommended) { item in
-                        DishCard(item: item, isFavorite: favoritesManager.isFavorite(item),
+                section(title: String(localized: "For you"), seeAll: viewModel.recommendedAll) {
+                    carousel(viewModel.recommended) { item in
+                        DishCardView(item: item, isFavorite: favoritesManager.isFavorite(item),
                                  quantity: order.quantity(of: item),
-                                 onToggleFavorite: { toggleFavorite(item) },
-                                 onAdd: { addToCart(item) },
-                                 onRemove: { removeFromCart(item) },
-                                 onTap: { open(item) })
+                                 onToggleFavorite: { viewModel.toggleFavorite(item, favoritesManager: favoritesManager) },
+                                 onAdd: { viewModel.addToCart(item, order: order) },
+                                 onRemove: { viewModel.removeFromCart(item, order: order) },
+                                 onTap: { viewModel.open(item) })
                             .frame(width: 160)
                     }
                 }
-                section(title: String(localized: "Best deals near you"), seeAll: bestDealsAll) {
-                    carousel(Array(bestDeals.enumerated()), id: \.element.id) { index, item in
-                        DealCard(item: item, badge: Self.dealBadge(index), onTap: { open(item) })
+                section(title: String(localized: "Best deals near you"), seeAll: viewModel.bestDealsAll) {
+                    carousel(Array(viewModel.bestDeals.enumerated()), id: \.element.id) { index, item in
+                        DealCardView(item: item, badge: Self.dealBadge(index), onTap: { viewModel.open(item) })
                     }
                 }
                 allDishesSection
@@ -191,7 +147,7 @@ struct MenuListView: View {
                 Text(title).font(.title3.bold())
                 Spacer()
                 NavigationLink {
-                    AllDishesListView(title: title, dishes: dishes)
+                    AllDishesListView(title: title, dishes: dishes, analytics: analytics)
                 } label: {
                     Text("See all").font(.subheadline.weight(.semibold)).foregroundStyle(Color.pink)
                 }
@@ -209,12 +165,12 @@ struct MenuListView: View {
                 Text("All dishes").font(.title3.bold())
                 Spacer()
                 Menu {
-                    Picker("Sort", selection: $sort) {
-                        ForEach(DishSort.allCases) { Text($0.title).tag($0) }
+                    Picker("Sort", selection: $viewModel.sort) {
+                        ForEach(MenuListViewModel.DishSort.allCases) { Text($0.title).tag($0) }
                     }
                 } label: {
                     HStack(spacing: 4) {
-                        Text(sort.title).font(.subheadline.weight(.semibold))
+                        Text(viewModel.sort.title).font(.subheadline.weight(.semibold))
                         Image(systemName: "chevron.down").font(.caption2)
                     }
                     .foregroundStyle(.secondary)
@@ -223,20 +179,20 @@ struct MenuListView: View {
             .padding(.horizontal, 20)
 
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                ForEach(allDishes) { item in
-                    DishCard(item: item,
+                ForEach(viewModel.allDishes) { item in
+                    DishCardView(item: item,
                              isFavorite: favoritesManager.isFavorite(item),
                              quantity: order.quantity(of: item),
-                             onToggleFavorite: { toggleFavorite(item) },
-                             onAdd: { addToCart(item) },
-                             onRemove: { removeFromCart(item) },
-                             onTap: { open(item) })
+                             onToggleFavorite: { viewModel.toggleFavorite(item, favoritesManager: favoritesManager) },
+                             onAdd: { viewModel.addToCart(item, order: order) },
+                             onRemove: { viewModel.removeFromCart(item, order: order) },
+                             onTap: { viewModel.open(item) })
                 }
             }
             .padding(.horizontal, 20)
             // Меняя сортировку, пересобираем грид целиком (а не двигаем сотни ячеек
             // одинаковой идентичности) — иначе move-diff большого списка вешает UI.
-            .id(sort)
+            .id(viewModel.sort)
         }
     }
 
@@ -266,20 +222,20 @@ struct MenuListView: View {
 
     private var heroBanner: some View {
         Group {
-            if heroItems.isEmpty {
+            if viewModel.heroItems.isEmpty {
                 RoundedRectangle(cornerRadius: 20).fill(Color(.secondarySystemGroupedBackground))
                     .frame(height: 190).padding(.horizontal, 20)
             } else {
                 ZStack(alignment: .bottomTrailing) {
                     TabView(selection: $heroIndex) {
-                        ForEach(Array(heroItems.enumerated()), id: \.element.id) { index, item in
+                        ForEach(Array(viewModel.heroItems.enumerated()), id: \.element.id) { index, item in
                             heroCard(item).tag(index)
                         }
                     }
                     .tabViewStyle(.page(indexDisplayMode: .never))
                     .frame(height: 190)
 
-                    Text("\(min(heroIndex + 1, heroItems.count))/\(heroItems.count)")
+                    Text("\(min(heroIndex + 1, viewModel.heroItems.count))/\(viewModel.heroItems.count)")
                         .font(.caption).foregroundStyle(.white)
                         .padding(.horizontal, 10).padding(.vertical, 5)
                         .background(Capsule().fill(.black.opacity(0.4)))
@@ -309,7 +265,7 @@ struct MenuListView: View {
                     .font(.title2.bold()).foregroundStyle(.white).lineLimit(2)
                 (Text("\(discount)% ").foregroundStyle(Color.pink) + Text("OFF today").foregroundStyle(Color.pink))
                     .font(.subheadline.weight(.semibold))
-                Button { open(item) } label: {
+                Button { viewModel.open(item) } label: {
                     HStack(spacing: 6) {
                         Text("Order Now").font(.subheadline.bold())
                         Image(systemName: "arrow.right").font(.caption.bold())
@@ -332,8 +288,8 @@ struct MenuListView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 14) {
                 ForEach(Self.homeCategories, id: \.title) { cat in
-                    let selected = selectedHome == cat.title
-                    Button { selectCategory(cat) } label: {
+                    let selected = viewModel.selectedHome == cat.title
+                    Button { viewModel.selectCategory(title: cat.title, categories: cat.categories) } label: {
                         VStack(spacing: 6) {
                             Text(cat.emoji).font(.system(size: 26))
                                 .frame(width: 56, height: 56)
@@ -352,32 +308,6 @@ struct MenuListView: View {
         }
     }
 
-    private func selectCategory(_ cat: HomeCategory) {
-        selectedHome = cat.title
-        viewModel.searchText = ""
-        viewModel.selectedCategories = Set(cat.categories ?? Self.defaultCategories)
-        analytics.log(.categorySelected(title: cat.title))
-    }
-
-    // MARK: - Analytics helpers
-
-    private func toggleFavorite(_ item: FoodItem) {
-        let wasFavorite = favoritesManager.isFavorite(item)
-        favoritesManager.toggle(item)
-        analytics.log(wasFavorite ? .itemUnfavorited(item, source: "home")
-                                  : .itemFavorited(item, source: "home"))
-    }
-
-    private func addToCart(_ item: FoodItem) {
-        order.add(item)
-        analytics.log(.addToCart(item, source: "home"))
-    }
-
-    private func removeFromCart(_ item: FoodItem) {
-        order.removeOne(item)
-        analytics.log(.orderItemRemoved(item))
-    }
-
     // MARK: - Search results
 
     private var searchResults: some View {
@@ -387,11 +317,11 @@ struct MenuListView: View {
                     FoodSearchRow(item: item,
                                   isFavorite: favoritesManager.isFavorite(item),
                                   quantity: order.quantity(of: item),
-                                  onToggleFavorite: { toggleFavorite(item) },
-                                  onAdd: { addToCart(item) },
-                                  onRemove: { removeFromCart(item) })
+                                  onToggleFavorite: { viewModel.toggleFavorite(item, favoritesManager: favoritesManager) },
+                                  onAdd: { viewModel.addToCart(item, order: order) },
+                                  onRemove: { viewModel.removeFromCart(item, order: order) })
                         .contentShape(Rectangle())
-                        .onTapGesture { open(item) }
+                        .onTapGesture { viewModel.open(item) }
                     Divider().padding(.leading, 92)
                 }
             }
@@ -407,12 +337,6 @@ struct MenuListView: View {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
-    private func open(_ item: FoodItem) {
-        viewModel.selectedFoodItem = item
-        viewModel.isShowingDetail = true
-        analytics.log(.viewItem(item))
-    }
-
     // MARK: - Static config
 
     struct HomeCategory {
@@ -420,8 +344,6 @@ struct MenuListView: View {
         let emoji: String
         let categories: [MenuCategory]?  // nil → All
     }
-
-    private static let defaultCategories: [MenuCategory] = [.burgers, .pizzas, .friedChicken, .desserts]
 
     private static let homeCategories: [HomeCategory] = [
         HomeCategory(title: String(localized: "All"), emoji: "🍱", categories: nil),
@@ -450,7 +372,7 @@ struct DealBadge { let text: String; let free: Bool }
 /// Большая вертикальная карточка блюда (секция «For you» и сетки «All dishes»).
 /// Ширина гибкая — в карусели задаётся снаружи через `.frame(width:)`, в сетке
 /// заполняет колонку.
-struct DishCard: View {
+struct DishCardView: View {
     let item: FoodItem
     let isFavorite: Bool
     var quantity: Int = 0
@@ -552,7 +474,7 @@ struct CartImageOverlay: View {
 
 // MARK: - Deal card
 
-private struct DealCard: View {
+private struct DealCardView: View {
     let item: FoodItem
     let badge: DealBadge
     let onTap: () -> Void
@@ -616,7 +538,7 @@ private struct FoodSearchRow: View {
 }
 
 #Preview {
-    MenuListView(networkManager: NetworkManager(service: APIService(urlSession: .shared)))
+    MenuListView(networkManager: NetworkManager(service: APIService(urlSession: .shared)), analytics: FirebaseAnalyticsService())
         .environmentObject(FavoritesManager())
         .environmentObject(Order())
         .environmentObject(NotificationsManager())

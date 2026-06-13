@@ -5,7 +5,8 @@ struct NotificationsView: View {
 
     @EnvironmentObject private var manager: NotificationsManager
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.analytics) private var analytics
+
+    let analytics: AnalyticsService
 
     private static let relativeFormatter: RelativeDateTimeFormatter = {
         let f = RelativeDateTimeFormatter()
@@ -100,6 +101,6 @@ struct NotificationsView: View {
 }
 
 #Preview {
-    NotificationsView()
+    NotificationsView(analytics: FirebaseAnalyticsService())
         .environmentObject(NotificationsManager())
 }

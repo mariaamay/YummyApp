@@ -26,11 +26,6 @@ struct DeliveryMapService {
             .map { $0.0 }
     }
 
-    /// Ближайший ресторан рядом с точкой через `MKLocalSearch` (без ключа).
-    func nearestRestaurant(around coordinate: CLLocationCoordinate2D) async -> CLLocationCoordinate2D? {
-        await nearestRestaurants(around: coordinate, limit: 1).first
-    }
-
     /// Маршрут между двумя точками для авто.
     func route(from source: CLLocationCoordinate2D, to destination: CLLocationCoordinate2D) async -> MKRoute? {
         let request = MKDirections.Request()

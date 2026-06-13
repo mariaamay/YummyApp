@@ -2,7 +2,6 @@ import Foundation
 
 /// История оформленных заказов для экрана повтора. Persist в `UserDefaults`.
 final class OrderHistoryManager: ObservableObject {
-
     private let key = "orderHistory"
     private let maxStored = 20
     private let defaults: UserDefaults
@@ -14,8 +13,6 @@ final class OrderHistoryManager: ObservableObject {
         self.defaults = defaults
         self.orders = Self.load(from: defaults, key: key)
     }
-
-    var mostRecent: PastOrder? { orders.first }
 
     /// Сохранить только что оформленный заказ.
     func record(items: [FoodItem]) {

@@ -13,7 +13,6 @@ enum AnalyticsEvent {
     case orderItemRemoved(FoodItem)
     case purchase(itemCount: Int, value: Double)
     case favoritesScreenViewed
-    case repeatLastOrder
     case reorderPastOrder(itemCount: Int)
     case notificationsOpened
 
@@ -29,7 +28,6 @@ enum AnalyticsEvent {
         case .orderItemRemoved:      return "order_item_removed"
         case .purchase:              return "purchase"
         case .favoritesScreenViewed: return "favorites_screen_viewed"
-        case .repeatLastOrder:       return "repeat_last_order"
         case .reorderPastOrder:      return "reorder_past_order"
         case .notificationsOpened:   return "notifications_opened"
         }
@@ -37,7 +35,7 @@ enum AnalyticsEvent {
 
     var parameters: [String: Any] {
         switch self {
-        case .menuViewed, .favoritesScreenViewed, .repeatLastOrder, .notificationsOpened:
+        case .menuViewed, .favoritesScreenViewed, .notificationsOpened:
             return [:]
         case .categorySelected(let title):
             return ["category": title]

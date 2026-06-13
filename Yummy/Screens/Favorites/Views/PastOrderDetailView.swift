@@ -3,7 +3,6 @@ import SwiftUI
 /// Состав прошлого заказа: список позиций с количеством и итоговой суммой.
 /// Только просмотр — повтор заказа доступен по кнопке ↻ на карточке.
 struct PastOrderDetailView: View {
-
     let order: PastOrder
 
     private static let dateFormatter: DateFormatter = {

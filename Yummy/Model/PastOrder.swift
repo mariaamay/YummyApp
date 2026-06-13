@@ -1,6 +1,6 @@
 import Foundation
 
-/// Снимок ранее оформленного заказа для экрана повтора (Reorder).
+/// Снимок ранее оформленного заказа.
 struct PastOrder: Codable, Identifiable, Hashable {
     let id: UUID
     let date: Date

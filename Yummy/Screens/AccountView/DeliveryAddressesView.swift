@@ -3,7 +3,6 @@ import SwiftUI
 /// Список сохранённых адресов доставки: выбор текущего, удаление и добавление
 /// нового адреса через карту.
 struct DeliveryAddressesView: View {
-
     @EnvironmentObject private var store: DeliveryAddressStore
     @Environment(\.dismiss) private var dismiss
     @State private var showingPicker = false

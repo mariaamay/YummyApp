@@ -2,7 +2,6 @@ import SwiftUI
 
 /// Яркая карточка со сводной статистикой заказов для экрана профиля.
 struct OrderStatsCard: View {
-
     let stats: OrderStats
 
     var body: some View {
@@ -43,8 +42,7 @@ struct OrderStatsCard: View {
     }
 }
 
-private struct StatTile: View {
-
+fileprivate struct StatTile: View {
     let icon: String
     let value: String
     let title: LocalizedStringKey

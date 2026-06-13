@@ -3,42 +3,34 @@ import SwiftUI
 /// Корзина: прогресс до бесплатной доставки, позиции с количеством,
 /// комментарий к заказу, апселл «People also add» и итоговая сумма с Checkout.
 struct OrderView: View {
-
+    
     @EnvironmentObject var order: Order
     @EnvironmentObject var orderHistory: OrderHistoryManager
     @EnvironmentObject var favoritesManager: FavoritesManager
     @EnvironmentObject var deliveryAddressStore: DeliveryAddressStore
-    @Environment(\.analytics) private var analytics
-
+    
+    private let analytics: AnalyticsService
+    @StateObject private var viewModel: OrderViewModel
     @State private var trackedOrder: TrackedOrder?
     @State private var showingNote = false
-    @State private var note = ""
-
-    private let freeDeliveryThreshold = 100.0
-    private let deliveryFee = 2.90
-    private let serviceFee = 1.20
-
-    private var subtotal: Double { order.totalPrice }
-    private var isFreeDelivery: Bool { subtotal >= freeDeliveryThreshold }
-    private var amountToFree: Double { max(0, freeDeliveryThreshold - subtotal) }
-    private var appliedDelivery: Double { isFreeDelivery ? 0 : deliveryFee }
-    private var total: Double { subtotal + appliedDelivery + serviceFee }
-
-    private var suggestions: [FoodItem] {
-        let inCart = Set(order.items.map(\.id))
-        let pool = favoritesManager.favorites + orderHistory.orders.flatMap(\.items)
-        var seen = Set<String>()
-        var result: [FoodItem] = []
-        for item in pool where !inCart.contains(item.id) && seen.insert(item.id).inserted {
-            result.append(item)
-        }
-        return Array(result.prefix(8))
+    
+    init(analytics: AnalyticsService) {
+        self.analytics = analytics
+        _viewModel = StateObject(wrappedValue: OrderViewModel(analytics: analytics))
     }
-
+    
+    private var pricing: OrderViewModel.Pricing { viewModel.pricing(subtotal: order.totalPrice) }
+    
+    private var suggestions: [FoodItem] {
+        viewModel.suggestions(cart: order.items,
+                              favorites: favoritesManager.favorites,
+                              history: orderHistory.orders)
+    }
+    
     var body: some View {
         ZStack {
             Color(.systemGroupedBackground).ignoresSafeArea()
-
+            
             if order.items.isEmpty {
                 VStack(spacing: 0) {
                     header
@@ -66,6 +58,9 @@ struct OrderView: View {
         }
         .sheet(isPresented: $showingNote) { noteSheet }
     }
+}
+
+extension OrderView {
 
     // MARK: - Empty state
 
@@ -110,11 +105,11 @@ struct OrderView: View {
                 .background(RoundedRectangle(cornerRadius: 14).fill(Color.pink.opacity(0.18)))
 
             VStack(alignment: .leading, spacing: 6) {
-                if isFreeDelivery {
+                if pricing.isFreeDelivery {
                     Text("FREE delivery unlocked! 🎉")
                         .font(.subheadline.weight(.semibold))
                 } else {
-                    Text(String(localized: "You're \(String(format: "$%.2f", amountToFree)) away from FREE delivery!"))
+                    Text(String(localized: "You're \(String(format: "$%.2f", pricing.amountToFree)) away from FREE delivery!"))
                         .font(.subheadline.weight(.semibold))
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -122,16 +117,16 @@ struct OrderView: View {
                     ZStack(alignment: .leading) {
                         Capsule().fill(Color(.systemGray5)).frame(height: 6)
                         Capsule().fill(Color.pink)
-                            .frame(width: max(6, geo.size.width * min(1, subtotal / freeDeliveryThreshold)), height: 6)
+                            .frame(width: max(6, geo.size.width * pricing.freeDeliveryProgress), height: 6)
                     }
                 }
                 .frame(height: 6)
             }
 
             VStack(alignment: .trailing, spacing: 2) {
-                Text(String(format: "$%.2f", subtotal))
+                Text(String(format: "$%.2f", pricing.subtotal))
                     .font(.subheadline.bold()).foregroundStyle(Color.pink)
-                Text(String(format: "/ $%.2f", freeDeliveryThreshold))
+                Text(String(format: "/ $%.2f", pricing.freeDeliveryThreshold))
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -186,7 +181,7 @@ struct OrderView: View {
                     Text("Add a note for restaurant")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
-                    Text(note.isEmpty ? String(localized: "E.g. No onions, extra sauce...") : note)
+                    Text(viewModel.note.isEmpty ? String(localized: "E.g. No onions, extra sauce...") : viewModel.note)
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
@@ -201,7 +196,7 @@ struct OrderView: View {
     private var noteSheet: some View {
         NavigationStack {
             VStack {
-                TextField(String(localized: "E.g. No onions, extra sauce..."), text: $note, axis: .vertical)
+                TextField(String(localized: "E.g. No onions, extra sauce..."), text: $viewModel.note, axis: .vertical)
                     .lineLimit(3...6)
                     .padding()
                     .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemGroupedBackground)))
@@ -243,27 +238,29 @@ struct OrderView: View {
     private var summaryCard: some View {
         VStack(spacing: 16) {
             VStack(spacing: 10) {
-                summaryLine(String(localized: "Subtotal"), String(format: "$%.2f", subtotal))
+                summaryLine(String(localized: "Subtotal"), String(format: "$%.2f", pricing.subtotal))
                 summaryLine(String(localized: "Delivery Fee"),
-                            isFreeDelivery ? String(localized: "Free") : String(format: "$%.2f", deliveryFee),
-                            highlight: isFreeDelivery)
-                summaryLine(String(localized: "Service Fee"), String(format: "$%.2f", serviceFee), info: true)
+                            pricing.isFreeDelivery ? String(localized: "Free") : String(format: "$%.2f", pricing.deliveryFee),
+                            highlight: pricing.isFreeDelivery)
+                summaryLine(String(localized: "Service Fee"), String(format: "$%.2f", pricing.serviceFee), info: true)
                 Divider()
                 HStack {
                     Text("Total").font(.headline)
                     Spacer()
-                    Text(String(format: "$%.2f", total)).font(.headline)
+                    Text(String(format: "$%.2f", pricing.total)).font(.headline)
                 }
             }
 
             Button {
-                placeOrder()
+                if let tracked = viewModel.placeOrder(order: order, history: orderHistory) {
+                    trackedOrder = tracked
+                }
             } label: {
                 HStack {
                     Spacer()
                     Text("Checkout").font(.headline)
                     Text("•").font(.headline)
-                    Text(String(format: "$%.2f", total)).font(.headline)
+                    Text(String(format: "$%.2f", pricing.total)).font(.headline)
                     Spacer()
                     Image(systemName: "arrow.right")
                         .font(.subheadline.bold())
@@ -290,21 +287,6 @@ struct OrderView: View {
                 .foregroundStyle(highlight ? Color.pink : .primary)
         }
         .font(.subheadline)
-    }
-
-    // MARK: - Actions
-
-    private func placeOrder() {
-        guard !order.items.isEmpty else { return }
-        let placed = order.items
-        analytics.log(.purchase(itemCount: placed.count, value: total))
-        orderHistory.record(items: placed)
-        order.items.removeAll()
-        note = ""
-        trackedOrder = TrackedOrder(
-            itemCount: placed.count,
-            total: total
-        )
     }
 }
 
@@ -440,7 +422,7 @@ private struct SuggestionCard: View {
 }
 
 #Preview {
-    OrderView()
+    OrderView(analytics: FirebaseAnalyticsService())
         .environmentObject(Order())
         .environmentObject(OrderHistoryManager())
         .environmentObject(FavoritesManager())

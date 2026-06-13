@@ -2,7 +2,6 @@ import SwiftUI
 import UIKit
 
 struct FavoritesTab: UIViewControllerRepresentable {
-
     let favoritesManager: FavoritesManager
     let orderHistory: OrderHistoryManager
     let order: Order
@@ -13,6 +12,7 @@ struct FavoritesTab: UIViewControllerRepresentable {
 
     func makeCoordinator() -> FavoritesCoordinator {
         FavoritesCoordinator(
+            navigationController: UINavigationController(),
             favoritesManager: favoritesManager,
             orderHistory: orderHistory,
             order: order,

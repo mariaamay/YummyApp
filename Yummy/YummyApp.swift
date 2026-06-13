@@ -27,14 +27,12 @@ struct YummyApp: App {
 
     var body: some Scene {
         WindowGroup {
-            YummyTabView(analytics: analytics)
+            YummyTabView(networkManager: networkManager, analytics: analytics)
                 .environmentObject(order)
                 .environmentObject(favoritesManager)
                 .environmentObject(orderHistory)
                 .environmentObject(notificationsManager)
                 .environmentObject(deliveryAddressStore)
-                .environment(\.networkManager, networkManager)
-                .environment(\.analytics, analytics)
         }
     }
 }

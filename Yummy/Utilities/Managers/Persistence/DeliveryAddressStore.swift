@@ -2,7 +2,6 @@ import Foundation
 
 /// Сохранённые адреса доставки и текущий выбранный адрес. Persist в `UserDefaults`.
 @MainActor final class DeliveryAddressStore: ObservableObject {
-
     private let listKey = "savedAddresses"
     private let currentKey = "manualDeliveryAddress"   // тот же ключ, что читает Home
     private let defaults: UserDefaults

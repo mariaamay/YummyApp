@@ -39,8 +39,4 @@ final class Order: ObservableObject {
         }
         return order.compactMap { map[$0] }
     }
-    
-    func deleteItems(at offsets: IndexSet) {
-        items.remove(atOffsets: offsets)
-    }
 }

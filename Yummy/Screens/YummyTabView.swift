@@ -7,15 +7,15 @@ struct YummyTabView: View {
     @EnvironmentObject var orderHistory: OrderHistoryManager
     @EnvironmentObject var notificationsManager: NotificationsManager
     @EnvironmentObject var deliveryAddressStore: DeliveryAddressStore
-    @Environment(\.networkManager) private var networkManager
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("isDarkMode") private var isDarkMode = false
 
+    let networkManager: NetworkManagerProtocol
     let analytics: AnalyticsService
 
     var body: some View {
         TabView {
-            MenuListView(networkManager: networkManager)
+            MenuListView(networkManager: networkManager, analytics: analytics)
                 .tabItem { Label("Home", systemImage: "house") }
 
             FavoritesTab(
@@ -30,7 +30,7 @@ struct YummyTabView: View {
             .ignoresSafeArea()
             .tabItem { Label("Favorites", systemImage: "heart") }
 
-            OrderView()
+            OrderView(analytics: analytics)
                 .tabItem { Label("Order", systemImage: "bag") }
                 .badge(order.items.count)
         }
@@ -38,7 +38,7 @@ struct YummyTabView: View {
         .preferredColorScheme(isDarkMode ? .dark : .light)
         // Тап по пушу открывает экран уведомлений из любой вкладки.
         .sheet(isPresented: $notificationsManager.shouldOpenNotifications) {
-            NotificationsView()
+            NotificationsView(analytics: analytics)
         }
         .task { notificationsManager.bootstrap() }
         .onChange(of: scenePhase) { _, phase in
@@ -52,5 +52,8 @@ struct YummyTabView: View {
 }
 
 #Preview {
-    YummyTabView(analytics: FirebaseAnalyticsService())
+    YummyTabView(
+        networkManager: NetworkManager(service: APIService(urlSession: .shared)),
+        analytics: FirebaseAnalyticsService()
+    )
 }

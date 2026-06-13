@@ -1,63 +1,44 @@
 import SwiftUI
-import PhotosUI
 
 /// Дашборд профиля: приветствие, карточка участника со статистикой и прогрессом,
 /// баннер уровня, статусы заказов, быстрые действия и недавние заказы.
 struct AccountView: View {
-
     @StateObject var viewModel = AccountViewModel()
     @EnvironmentObject private var orderHistory: OrderHistoryManager
     @EnvironmentObject private var favoritesManager: FavoritesManager
     @EnvironmentObject private var order: Order
     @EnvironmentObject private var notificationsManager: NotificationsManager
-
+    
+    let analytics: AnalyticsService
+    
     /// «See all» в разделе My Orders (по умолчанию ничего не делает — задаётся координатором).
     var onSeeAllOrders: () -> Void = {}
-
+    
     @State private var showingEdit = false
     @State private var showingNotifications = false
-
+    
     private var stats: OrderStats {
         OrderStats.make(orders: orderHistory.orders, favorites: favoritesManager.favorites)
     }
-
-    private var level: LoyaltyLevel {
-        switch stats.orderCount {
-        case 20...: return .gold
-        case 8...:  return .silver
-        default:    return .bronze
-        }
-    }
-
-    private var points: Int { stats.orderCount * 50 + Int(stats.totalSpent.rounded()) }
-    private var pointsTarget: Int { 2000 }
-    private var pointsToNext: Int { max(0, pointsTarget - points) }
-    private var progress: Double { min(1, Double(points) / Double(pointsTarget)) }
-
-    private var firstName: String {
-        viewModel.user.firstName.isEmpty ? String(localized: "Foodie") : viewModel.user.firstName
-    }
-
-    private var displayName: String {
-        viewModel.user.lastName.isEmpty ? firstName : "\(firstName) \(viewModel.user.lastName.prefix(1))."
-    }
-
+    
+    private var membership: Membership { Membership(stats: stats) }
+    
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 header
-                MemberCard(
-                    displayName: displayName,
-                    level: level,
-                    points: points,
-                    pointsToNext: pointsToNext,
-                    progress: progress,
+                MemberCardView(
+                    displayName: viewModel.displayName,
+                    level: membership.level,
+                    points: membership.points,
+                    pointsToNext: membership.pointsToNext,
+                    progress: membership.progress,
                     orders: stats.orderCount,
                     favorites: favoritesManager.favorites.count,
                     coupons: 6,
                     spent: stats.totalSpent
                 )
-                GoldBanner(level: level)
+                GoldBanner(level: membership.level)
                 MyOrdersSection(pendingCount: order.items.isEmpty ? 0 : 1, onSeeAll: onSeeAllOrders)
                 ShortcutsSection()
                 RecentlyOrderedSection(
@@ -77,14 +58,16 @@ struct AccountView: View {
             EditProfileView(viewModel: viewModel)
         }
         .sheet(isPresented: $showingNotifications) {
-            NotificationsView()
+            NotificationsView(analytics: analytics)
         }
     }
+}
 
+extension AccountView {
     private var header: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(String(localized: "Hey, \(firstName)") + " 👋")
+                Text(String(localized: "Hey, \(viewModel.firstName)") + " 👋")
                     .font(.largeTitle.bold())
                 Text("Food tastes better when you're happy!")
                     .font(.subheadline)
@@ -114,150 +97,6 @@ struct AccountView: View {
                 }
             }
         }
-    }
-}
-
-// MARK: - Member card
-
-private struct MemberCard: View {
-    let displayName: String
-    let level: LoyaltyLevel
-    let points: Int
-    let pointsToNext: Int
-    let progress: Double
-    let orders: Int
-    let favorites: Int
-    let coupons: Int
-    let spent: Double
-
-    @AppStorage("profilePhoto") private var photoData: Data?
-    @State private var photoItem: PhotosPickerItem?
-
-    var body: some View {
-        VStack(spacing: 18) {
-            HStack(alignment: .top, spacing: 16) {
-                ZStack(alignment: .bottomTrailing) {
-                    avatar
-                    // Карандаш = выбрать фото профиля через PhotosPicker.
-                    PhotosPicker(selection: $photoItem, matching: .images) {
-                        Image(systemName: "pencil")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(.primary)
-                            .padding(6)
-                            .background(Circle().fill(Color(.systemBackground)))
-                            .overlay(Circle().stroke(Color(.systemGray5)))
-                    }
-                    .onChange(of: photoItem) { _, newItem in
-                        Task {
-                            if let data = try? await newItem?.loadTransferable(type: Data.self) {
-                                photoData = data
-                            }
-                        }
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 8) {
-                        Text(displayName)
-                            .font(.title2.bold())
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                        memberBadge
-                    }
-                    HStack(spacing: 4) {
-                        Image(systemName: "star.fill").foregroundStyle(.yellow)
-                        Text("\(points)").font(.headline)
-                        Text("points").foregroundStyle(.secondary)
-                    }
-                    .font(.subheadline)
-                    progressRow
-                }
-                Spacer(minLength: 0)
-            }
-
-            Divider()
-            statsRow
-        }
-        .padding(18)
-        .background(
-            LinearGradient(
-                colors: [Color.pink.opacity(0.16), Color.pink.opacity(0.04)],
-                startPoint: .topLeading, endPoint: .bottomTrailing
-            )
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-    }
-
-    @ViewBuilder
-    private var avatar: some View {
-        if let photoData, let uiImage = UIImage(data: photoData) {
-            Image(uiImage: uiImage)
-                .resizable()
-                .scaledToFill()
-                .frame(width: 76, height: 76)
-                .clipShape(Circle())
-        } else {
-            Image(systemName: "person.crop.circle.fill")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 76, height: 76)
-                .foregroundStyle(Color.pink)
-        }
-    }
-
-    private var memberBadge: some View {
-        HStack(spacing: 4) {
-            Text("👑")
-            Text(String(localized: "\(level.title) Member"))
-        }
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(Color(red: 0.72, green: 0.52, blue: 0.12))
-        .padding(.horizontal, 8).padding(.vertical, 4)
-        .background(Capsule().fill(Color.yellow.opacity(0.25)))
-    }
-
-    private var progressRow: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color(.systemGray5)).frame(height: 6)
-                    Capsule().fill(Color.pink)
-                        .frame(width: max(6, geo.size.width * progress), height: 6)
-                }
-            }
-            .frame(height: 6)
-            HStack {
-                Spacer()
-                Text(String(localized: "\(pointsToNext) pts to Platinum"))
-                    .font(.caption).foregroundStyle(.secondary)
-                Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    private var statsRow: some View {
-        HStack(spacing: 0) {
-            stat(icon: "bag", value: "\(orders)", title: String(localized: "Orders"))
-            divider
-            stat(icon: "heart", value: "\(favorites)", title: String(localized: "Favorites"))
-            divider
-            stat(icon: "ticket", value: "\(coupons)", title: String(localized: "Coupons"))
-            divider
-            stat(icon: "dollarsign.circle", value: String(format: "$%.0f", spent), title: String(localized: "Spent"))
-        }
-    }
-
-    private var divider: some View {
-        Rectangle().fill(Color(.systemGray5)).frame(width: 1, height: 40)
-    }
-
-    private func stat(icon: String, value: String, title: String) -> some View {
-        VStack(spacing: 5) {
-            Image(systemName: icon).font(.title3).foregroundStyle(.primary)
-            Text(value).font(.headline).lineLimit(1).minimumScaleFactor(0.6)
-            Text(title).font(.caption).foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
     }
 }
 
@@ -453,8 +292,6 @@ private struct RecentlyOrderedSection: View {
     }
 }
 
-// MARK: - Small reusable pieces
-
 private struct SectionTitle: View {
     let title: String
     var onSeeAll: (() -> Void)? = nil
@@ -492,7 +329,7 @@ private struct RemoteCardImage: View {
 }
 
 #Preview {
-    AccountView()
+    AccountView(analytics: FirebaseAnalyticsService())
         .environmentObject(OrderHistoryManager())
         .environmentObject(FavoritesManager())
         .environmentObject(Order())

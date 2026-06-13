@@ -3,7 +3,6 @@ import Foundation
 /// Хранилище избранных блюд. Persist в `UserDefaults` через `Codable`.
 /// Один общий инстанс шарится между SwiftUI-экранами и UIKit-координатором.
 final class FavoritesManager: ObservableObject {
-
     private let key = "favorites"
     private let defaults: UserDefaults
 

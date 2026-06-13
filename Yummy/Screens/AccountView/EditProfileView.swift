@@ -3,7 +3,6 @@ import SwiftUI
 /// Форма редактирования профиля (личные данные + предпочтения).
 /// Открывается из дашборда профиля по карандашу/шестерёнке.
 struct EditProfileView: View {
-
     @ObservedObject var viewModel: AccountViewModel
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focusedTextField: FormTextField?

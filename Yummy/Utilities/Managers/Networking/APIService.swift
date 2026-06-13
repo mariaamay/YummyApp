@@ -18,7 +18,6 @@ enum APIError: Error, LocalizedError {
 }
 
 protocol Service {
-    func makeRequest<T: Codable>(with request: URLRequest, respModel: T.Type, completion: @escaping (T?, APIError?) -> Void)
     func makeRequest<T: Codable>(with request: URLRequest, respModel: T.Type) async throws -> T
 }
 
@@ -27,23 +26,6 @@ class APIService: Service {
 
     init(urlSession: URLSession) {
         self.urlSession = urlSession
-    }
-
-    func makeRequest<T: Codable>(
-        with request: URLRequest,
-        respModel: T.Type,
-        completion: @escaping (T?, APIError?) -> Void
-    ) {
-        urlSession.dataTask(with: request) { data, resp, error in
-            do {
-                let result: T = try self.parseResponse(data: data, response: resp, error: error)
-                completion(result, nil)
-            } catch let apiError as APIError {
-                completion(nil, apiError)
-            } catch {
-                completion(nil, .decodingError(error.localizedDescription))
-            }
-        }.resume()
     }
 
     func makeRequest<T: Codable>(with request: URLRequest, respModel: T.Type) async throws -> T {

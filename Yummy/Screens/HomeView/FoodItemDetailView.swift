@@ -4,9 +4,9 @@ struct FoodItemDetailView: View {
     
     @EnvironmentObject var order: Order
     @EnvironmentObject var favoritesManager: FavoritesManager
-    @Environment(\.analytics) private var analytics
 
     let foodItem: FoodItem
+    let analytics: AnalyticsService
     @Binding var isShowingDetail: Bool
     
     var body: some View {
@@ -28,41 +28,9 @@ struct FoodItemDetailView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding()
 
-                HStack(spacing: 40) {
-                    NutritionInfo(
-                        title: "Rate",
-                        value: String(repeating: "★", count: min(max(foodItem.rate, 0), 5))
-                             + String(repeating: "☆", count: 5 - min(max(foodItem.rate, 0), 5))
-                    )
-                    NutritionInfo(title: "Country", value: "\(foodItem.country)")
-                }
+                NutritionInfoSection
+                ButtonsSection
             }
-
-            HStack(spacing: 12) {
-                Button {
-                    favoritesManager.toggle(foodItem)
-                } label: {
-                    Image(systemName: favoritesManager.isFavorite(foodItem) ? "heart.fill" : "heart")
-                        .font(.title2)
-                        .foregroundColor(.red)
-                        .frame(maxHeight: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .tint(.red.opacity(0.3))
-                .controlSize(.large)
-
-                Button {
-                    order.add(foodItem)
-                    analytics.log(.addToCart(foodItem, source: "detail"))
-                    isShowingDetail = false
-                } label: {
-                    (Text(verbatim: "$\(String(format: "%.2f", foodItem.price)) - ") + Text("Add To Order"))
-                        .frame(maxHeight: .infinity)
-                }
-                .modifier(StandardButtonStyle())
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(30)
         }
         .frame(width: 300)
         .frame(minHeight: 525)
@@ -77,25 +45,47 @@ struct FoodItemDetailView: View {
     }
 }
 
-
-struct NutritionInfo: View {
-
-    var title: LocalizedStringKey
-    var value: String
-    
-    var body: some View {
-        VStack(spacing: 5) {
-            Text(title)
-                .bold()
-                .font(.caption)
-            Text(value)
-                .foregroundStyle(.secondary)
-                .fontWeight(.semibold)
-                .italic()
+extension FoodItemDetailView {
+    private var NutritionInfoSection: some View {
+        HStack(spacing: 40) {
+            NutritionInfoView(
+                title: "Rate",
+                value: String(repeating: "★", count: min(max(foodItem.rate, 0), 5))
+                     + String(repeating: "☆", count: 5 - min(max(foodItem.rate, 0), 5))
+            )
+            NutritionInfoView(title: "Country", value: "\(foodItem.country)")
         }
+    }
+
+    private var ButtonsSection: some View {
+        HStack(spacing: 12) {
+            Button {
+                favoritesManager.toggle(foodItem)
+            } label: {
+                Image(systemName: favoritesManager.isFavorite(foodItem) ? "heart.fill" : "heart")
+                    .font(.title2)
+                    .foregroundColor(.red)
+                    .frame(maxHeight: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .tint(.red.opacity(0.3))
+            .controlSize(.large)
+
+            Button {
+                order.add(foodItem)
+                analytics.log(.addToCart(foodItem, source: "detail"))
+                isShowingDetail = false
+            } label: {
+                (Text(verbatim: "$\(String(format: "%.2f", foodItem.price)) - ") + Text("Add To Order"))
+                    .frame(maxHeight: .infinity)
+            }
+            .modifier(StandardButtonStyle())
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(30)
     }
 }
 
 #Preview {
-    FoodItemDetailView(foodItem: MockData.sampleFoodItem, isShowingDetail: .constant(true))
+    FoodItemDetailView(foodItem: MockData.sampleFoodItem, analytics: FirebaseAnalyticsService(), isShowingDetail: .constant(true))
 }

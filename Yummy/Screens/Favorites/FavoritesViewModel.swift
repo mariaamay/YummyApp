@@ -1,83 +1,22 @@
 import Foundation
 import Combine
 
-protocol FavoritesNavigating: AnyObject {
+@MainActor
+protocol FavoritesOutput: AnyObject {
     func showProfile()
     func showDetail(for item: FoodItem)
     func showDishes(title: String, items: [FoodItem])
     func showOrderDetail(_ order: PastOrder)
 }
 
-/// Причина рекомендации — текст для плашки + тип (под него подбирается цвет в ячейке).
-enum RecommendationReason {
-    case becauseYouLove(category: String)
-    case popular
-    case breakfast
-    case lunch
-    case dinner
-
-    var text: String {
-        switch self {
-        case .becauseYouLove: return String(localized: "Because you love")
-        case .popular: return String(localized: "Popular")
-        case .breakfast: return String(localized: "Perfect for breakfast")
-        case .lunch: return String(localized: "Perfect for lunch")
-        case .dinner: return String(localized: "Perfect for dinner")
-        }
-    }
-
-    /// SF Symbol для иконки на плашке.
-    var iconName: String {
-        switch self {
-        case .becauseYouLove: return "sparkles"
-        case .popular: return "flame.fill"
-        case .breakfast, .lunch, .dinner: return "clock.fill"
-        }
-    }
-}
-
-/// Вкладки сегмент-контрола в шапке экрана.
-enum FavoritesTabFilter: Int, CaseIterable {
-    case forYou, liked, pastOrders
-
-    var title: String {
-        switch self {
-        case .forYou: return String(localized: "For You")
-        case .liked: return String(localized: "Liked")
-        case .pastOrders: return String(localized: "Past Orders")
-        }
-    }
-
-    var iconName: String {
-        switch self {
-        case .forYou: return "heart.fill"
-        case .liked: return "heart"
-        case .pastOrders: return "clock.arrow.circlepath"
-        }
-    }
-}
-
-/// Уровень лояльности пользователя.
-enum LoyaltyLevel {
-    case bronze, silver, gold
-
-    var title: String {
-        switch self {
-        case .bronze: return String(localized: "Bronze")
-        case .silver: return String(localized: "Silver")
-        case .gold: return String(localized: "Gold")
-        }
-    }
-}
-
+@MainActor
 final class FavoritesViewModel {
-
     private let favoritesManager: FavoritesManager
     private let order: Order
     private let orderHistory: OrderHistoryManager
     private let networkManager: NetworkManagerProtocol
     private let analytics: AnalyticsService
-    private weak var coordinator: FavoritesNavigating?
+    private weak var coordinator: FavoritesOutput?
     private var cancellables = Set<AnyCancellable>()
 
     /// Вызывается при изменении списка избранного — VC перерисовывает таблицу.
@@ -99,7 +38,7 @@ final class FavoritesViewModel {
          orderHistory: OrderHistoryManager,
          networkManager: NetworkManagerProtocol,
          analytics: AnalyticsService,
-         coordinator: FavoritesNavigating) {
+         coordinator: FavoritesOutput) {
         self.favoritesManager = favoritesManager
         self.order = order
         self.orderHistory = orderHistory
@@ -133,7 +72,6 @@ final class FavoritesViewModel {
 
     /// Добавляет блюдо в корзину. Возвращает, сколько таких блюд уже в заказе
     /// (для счётчика-оверлея на карточке).
-//    @discardableResult
     func addToOrder(_ item: FoodItem) -> Int {
         order.add(item)
         analytics.log(.addToCart(item, source: "favorites"))
