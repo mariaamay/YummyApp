@@ -160,18 +160,12 @@ final class FavoritesViewModel {
     var orderCountText: String { "\(stats.orderCount)" }
     var totalSpentText: String { String(format: "$%.0f", stats.totalSpent) }
 
-    var loyaltyLevel: LoyaltyLevel {
-        switch stats.orderCount {
-        case 20...: return .gold
-        case 8...:  return .silver
-        default:    return .bronze
-        }
-    }
+    private var membership: Membership { Membership(stats: stats) }
+
+    var loyaltyLevel: LoyaltyLevel { membership.level }
 
     /// Очки лояльности для бейджа под аватаром.
-    var loyaltyPoints: Int {
-        stats.orderCount * 50 + Int(stats.totalSpent.rounded())
-    }
+    var loyaltyPoints: Int { membership.points }
 
     // MARK: - Recommendations
 
